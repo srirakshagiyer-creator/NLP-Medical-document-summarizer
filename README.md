@@ -11,7 +11,7 @@ The **Intelligent Healthcare Document Understanding System** is an end-to-end we
 - **Document Processing & OCR Pipeline:** Automatic detection of text-based PDFs (PyMuPDF) vs. scanned PDFs and images (Tesseract OCR) with per-page text preservation and error handling.
 - **Medical NER & Grounded Summarization:** Extracts 8 medical entity categories (`Disease`, `Symptom`, `Medicine`, `Medical Test`, `Test Value`, `Unit`, `Date`, `Medical Observation`), compares lab values strictly against report-stated reference ranges without inventing missing ranges, and generates patient-friendly summaries with doctor discussion questions.
 - **RAG Question Answering (ChromaDB):** Page-aware chunking and semantic retrieval strictly scoped to `patient_id` and `report_id`, multi-turn conversation history in MySQL, report/page citations, and safe refusals for unsupported or diagnostic questions.
-- **WhatsApp Business Cloud API Integration:** Opt-in consent, OTP phone verification, HMAC-SHA256 webhook security, hospital-initiated template + document delivery, inbound PDF/image processing, commands (`HELP`, `MY REPORTS`, `SUMMARY`, `SELECT`, `APPOINTMENTS`), and automated 24-hour appointment reminders.
+- **Twilio WhatsApp Bot Integration:** Opt-in consent, OTP phone verification, HMAC-SHA1 (`X-Twilio-Signature`) webhook security, hospital report & media delivery, inbound PDF/image processing, commands (`HELP`, `MY REPORTS`, `SUMMARY`, `SELECT`, `APPOINTMENTS`), and automated 24-hour appointment reminders.
 
 ## Technology Stack
 
@@ -42,7 +42,7 @@ The **Intelligent Healthcare Document Understanding System** is an end-to-end we
    Ensure **Tesseract OCR** is installed on your system (or set `TESSERACT_CMD` in `.env`).
 
 4. **Configure environment variables:**
-   Copy `.env.example` to `.env` and set `SECRET_KEY`, MySQL credentials (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`), and optional LLM / WhatsApp Cloud API settings.
+   Copy `.env.example` to `.env` and set `SECRET_KEY`, MySQL credentials (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`), and optional LLM (`gemini-3.8-flash` / Groq) / Twilio WhatsApp Sandbox settings. See [SETUP_GUIDE.md](file:///c:/Users/Navya/Desktop/NLP-Hospital%20document/intelligent-healthcare-document-system/SETUP_GUIDE.md) for full instructions.
 
 5. **Initialize the MySQL database and sample users:**
    ```powershell

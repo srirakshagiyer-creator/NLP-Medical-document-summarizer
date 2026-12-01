@@ -10,7 +10,7 @@ Complete step-by-step guide to install and run the **Intelligent Healthcare Docu
 2. [Transferring & Installing on Another Desktop (`requirements.txt`)](#2-transferring--installing-on-another-desktop-requirementstxt)
 3. [Database Initialization & Seed Accounts](#3-database-initialization--seed-accounts)
 4. [Environment Configuration & Connecting LLM API Keys](#4-environment-configuration--connecting-llm-api-keys)
-5. [WhatsApp Business Cloud API Integration](#5-whatsapp-business-cloud-api-integration)
+5. [Twilio WhatsApp Bot Integration (Free Sandbox)](#5-twilio-whatsapp-bot-integration-free-sandbox)
 6. [Running & Verifying the Application](#6-running--verifying-the-application)
 7. [Docker & Docker Compose Commands (Local Run & Docker Hub Push)](#7-docker--docker-compose-commands-local-run--docker-hub-push)
 8. [Troubleshooting & Security Checklist](#8-troubleshooting--security-checklist)
@@ -240,85 +240,80 @@ The application supports optional cloud LLM enhancement via `app/services/llm_cl
 
 ---
 
-## 5. WhatsApp Business Cloud API Integration
+## 5. Twilio WhatsApp Bot Integration (Free Sandbox)
 
-The project integrates directly with the **Meta WhatsApp Business Cloud API** (`app/routes/whatsapp.py`, `app/services/whatsapp_client.py`, `app/services/whatsapp_service.py`).
+The project uses **Twilio WhatsApp** (`app/routes/whatsapp.py`, `app/services/whatsapp_client.py`, `app/services/whatsapp_service.py`), which provides a **completely free WhatsApp Sandbox** on Twilio trial accounts (unlike Meta Business Cloud API).
 
-### Step 5.1 — Create a Meta Developer App & Get Credentials
+### Step 5.1 — Create a Free Twilio Account & Activate WhatsApp Sandbox
 
-1. Go to [Meta for Developers](https://developers.facebook.com/) -> **My Apps** -> **Create App**.
-2. Choose **Other** -> **Business** app type.
-3. From the App Dashboard, click **Add Product** -> **WhatsApp** -> **Set up**.
-4. In **WhatsApp > API Setup**, copy:
-   - **Phone number ID** -> `WHATSAPP_PHONE_NUMBER_ID`
-   - **Temporary Access Token** (for testing) or generate a permanent **System User Access Token** in Meta Business Settings -> **System Users** with `whatsapp_business_messaging` and `whatsapp_business_management` permissions -> `WHATSAPP_ACCESS_TOKEN`
-5. In **App Settings > Basic**, copy **App Secret** -> `WHATSAPP_APP_SECRET` (used to verify `X-Hub-Signature-256` HMAC headers on incoming webhook `POST` requests).
-6. Choose any random secret verification string for `WHATSAPP_VERIFY_TOKEN` (for example: `python -c "import secrets; print(secrets.token_hex(16))"`).
+1. Sign up for a free account at [Twilio Console](https://www.twilio.com/try-twilio) (no credit card required for trial).
+2. On the Twilio Console **Account Dashboard**, copy:
+   - **Account SID** (`AC...`) -> `TWILIO_ACCOUNT_SID`
+   - **Auth Token** -> `TWILIO_AUTH_TOKEN`
+3. In the left menu, open **Messaging > Try it out > Send a WhatsApp message**.
+4. You will see the **Twilio Sandbox for WhatsApp** number (typically `+1 415 523 8886`) and a join phrase (e.g. `join example-word`).
+5. **Join the Sandbox from your phone:** Send that exact `join ...` message from your personal WhatsApp to `+1 415 523 8886`. Twilio will confirm your device joined the Sandbox.
 
 Add these to `.env`:
 
 ```env
-WHATSAPP_API_VERSION=v21.0
-WHATSAPP_PHONE_NUMBER_ID=123456789012345
-WHATSAPP_ACCESS_TOKEN=EAAG...your-meta-token...
-WHATSAPP_VERIFY_TOKEN=your-random-verify-token
-WHATSAPP_APP_SECRET=your-meta-app-secret
-WHATSAPP_REPORT_TEMPLATE_NAME=medical_report_ready
-WHATSAPP_TEMPLATE_LANGUAGE=en_US
-
+TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_AUTH_TOKEN=your-twilio-auth-token
+TWILIO_WHATSAPP_NUMBER=whatsapp:+14155238886
+PUBLIC_BASE_URL=
 APPOINTMENT_REMINDER_HOURS=24
-WHATSAPP_APPOINTMENT_TEMPLATE_NAME=appointment_reminder
-WHATSAPP_APPOINTMENT_UPDATE_TEMPLATE_NAME=appointment_update
 ```
 
-### Step 5.2 — Expose Your Local Server with HTTPS (For Local Testing)
+### Step 5.2 — Expose Your Local Server with HTTPS (`ngrok`)
 
-Meta requires a public **HTTPS** endpoint for webhooks. When running locally on port `5000` (or Docker on `8000`):
+Twilio requires a public **HTTPS** URL to deliver inbound WhatsApp webhooks to your local desktop:
 
 1. Install [ngrok](https://ngrok.com/) (or Cloudflare Tunnel `cloudflared`).
-2. Start the Flask app first, then run in another terminal:
+2. Start the Flask app first (`python app.py` on port `5000`, or Docker on `8000`), then run in another terminal:
    ```powershell
    ngrok http 5000
    ```
-3. Copy the HTTPS forwarding URL shown by ngrok (e.g., `https://abc123.ngrok-free.app`).
+3. Copy the HTTPS forwarding URL printed by ngrok (for example `https://abc123.ngrok-free.app`) and set it in `.env` so Twilio can also fetch outgoing PDF/image attachments safely:
+   ```env
+   PUBLIC_BASE_URL=https://abc123.ngrok-free.app
+   ```
+   *(Restart Flask after updating `.env`. Note: Outgoing media attachments use short-lived HMAC-signed URLs `/whatsapp/media/<token>` that expire in 10 minutes.)*
 
-### Step 5.3 — Configure the Webhook in Meta Dashboard
+### Step 5.3 — Configure the Webhook in Twilio Sandbox Settings
 
-1. In Meta App Dashboard, go to **WhatsApp > Configuration**.
-2. Click **Edit** next to Webhook:
-   - **Callback URL:** `https://<your-domain-or-ngrok>/whatsapp/webhook`
-   - **Verify Token:** exact value of `WHATSAPP_VERIFY_TOKEN` from `.env`
-3. Click **Verify and Save** (this triggers a `GET /whatsapp/webhook` check).
-4. Under **Webhook fields**, click **Manage** and subscribe to **`messages`**.
+1. In Twilio Console, open **Messaging > Try it out > Send a WhatsApp message** and click the **Sandbox settings** tab.
+2. In **When a message comes in**, enter:
+   - **URL:** `https://<your-domain-or-ngrok>/whatsapp/webhook`
+   - **Method:** `HTTP POST`
+3. *(Optional)* In **Status callback URL**, you can also enter `https://<your-domain-or-ngrok>/whatsapp/webhook` (`HTTP POST`) to track `sent` / `delivered` / `failed` message statuses in the database.
+4. Click **Save**.
 
-### Step 5.4 — Create & Approve Outbound WhatsApp Templates
+> **Security Note:** Every incoming `POST /whatsapp/webhook` request is verified against Twilio's `X-Twilio-Signature` header (HMAC-SHA1) using `TWILIO_AUTH_TOKEN`. `ProxyFix` is enabled in `app/__init__.py` so `https://` URLs behind `ngrok` match Twilio's signature check.
 
-Hospital-initiated messages outside the 24-hour customer service window require approved templates in **Meta WhatsApp Manager > Message Templates**:
+### Step 5.4 — Production WhatsApp Templates (Optional Outside Sandbox)
 
-| `.env` Variable | Default Template Name | Category | Expected Body Variables |
-| :--- | :--- | :--- | :--- |
-| `WHATSAPP_REPORT_TEMPLATE_NAME` | `medical_report_ready` | Utility | `{{1}}` Patient Name, `{{2}}` Report Title, `{{3}}` Report Code |
-| `WHATSAPP_APPOINTMENT_TEMPLATE_NAME` | `appointment_reminder` | Utility | `{{1}}` Patient Name, `{{2}}` Hospital Name, `{{3}}` Doctor Name, `{{4}}` Department, `{{5}}` Date/Time |
-| `WHATSAPP_APPOINTMENT_UPDATE_TEMPLATE_NAME` | `appointment_update` | Utility | `{{1}}` Patient Name, `{{2}}` Appointment Code, `{{3}}` Status, `{{4}}` Doctor Name, `{{5}}` Department, `{{6}}` Date/Time |
+In Twilio's free Sandbox, notifications and reminders work immediately as formatted messages with zero template pre-approval required. When upgrading to a paid registered WhatsApp Sender in production, you can optionally map approved Twilio Content Templates in `.env`:
 
-*(Note: In sandbox/dev testing with Meta's test number, make sure recipient phone numbers are added to the "To" test phone number list in **WhatsApp > API Setup**.)*
+- `TWILIO_REPORT_CONTENT_SID` (parameters: `1` Patient Name, `2` Report Title, `3` Report Code)
+- `TWILIO_APPOINTMENT_CONTENT_SID` (parameters: `1` Patient Name, `2` Hospital Name, `3` Doctor Name, `4` Department, `5` Date/Time)
+- `TWILIO_APPOINTMENT_UPDATE_CONTENT_SID` (parameters: `1` Patient Name, `2` Appointment Code, `3` Status, `4` Doctor Name, `5` Department, `6` Date/Time)
 
 ### Step 5.5 — Linking a Patient's WhatsApp Number & Testing Commands
 
 1. Log in as a patient in the web portal and open **`/patient/whatsapp`**.
-2. Enter the WhatsApp phone number in international format (e.g., `+15551234567`), check the explicit **opt-in consent** box, and submit.
-3. Enter the 6-digit OTP on `/patient/whatsapp` (or reply `LINK <6-digit-code>` on WhatsApp) to verify ownership.
-4. Once linked, the patient can send WhatsApp messages:
+2. Enter your WhatsApp phone number in international format (e.g., `+919876543210` or `+15551234567` — must match the phone you used to join the Twilio Sandbox), check **opt-in consent**, and submit.
+3. MediDoc AI sends a 6-digit OTP via Twilio to your WhatsApp. Enter the code on `/patient/whatsapp` **or** reply `VERIFY <6-digit-code>` directly in WhatsApp.
+4. Once verified, send any command or file in WhatsApp:
    - `HELP` — List available commands
-   - `MY REPORTS` — List processed hospital/external reports
+   - `MY REPORTS` — List your processed hospital & external reports
    - `SELECT <REPORT_CODE>` — Focus subsequent questions/summaries on a specific report
-   - `SUMMARY` — Receive the plain-language summary for the active/latest report
+   - `SUMMARY` — Receive the plain-language summary for your active/latest report
    - `APPOINTMENTS` — View upcoming consultations
    - **Send a PDF or Photo** — Automatically ingests, OCRs, summarizes, indexes in ChromaDB, and replies
    - **Ask any question** (e.g., *"What is my hemoglobin level?"*, *"When is my next appointment?"*) — Answered via RAG / hospital database
 5. **Hospital Staff Actions:**
-   - Send a report directly to a linked patient via the **Send via WhatsApp** button (`POST /reports/<id>/send-whatsapp`).
-   - Dispatch due 24-hour appointment reminders via the Staff Appointments page (`POST /staff/appointments/reminders/dispatch`). For automatic background dispatch in production, call that authenticated workflow or schedule a cron job/worker against `appointment_service.dispatch_due_appointment_reminders()`.
+   - Click **Send via WhatsApp** on a report page (`POST /reports/<id>/send-whatsapp`) to notify the linked patient.
+   - Click **Dispatch 24h Reminders** on `/staff/appointments` (`POST /staff/appointments/reminders/dispatch`) to send due reminders without duplicates.
 
 ---
 
@@ -427,5 +422,5 @@ docker run -d `
 - **`Can't connect to MySQL server on '127.0.0.1:3306'`**: Verify MySQL service is running, credentials in `.env` match, and run `python database/init_db.py`. In Docker Compose, confirm `db` container is `healthy` (`docker compose ps`).
 - **`TesseractNotFoundError` / OCR failure on images**: Install Tesseract OCR for your OS and set `TESSERACT_CMD` in `.env` if not on system `PATH` (not needed inside Docker, where Tesseract is pre-installed).
 - **LLM falls back to local NLP**: Check `logs/` for HTTP status warnings (e.g., `401` invalid key, `429` free-tier rate limit, or retired model IDs). Verify `LLM_PROVIDER`, `LLM_API_KEY`, and `LLM_MODEL` (e.g. `gemini-3.8-flash` or Groq `llama-3.3-70b-versatile`).
-- **WhatsApp webhook returns `403`**: Confirm `WHATSAPP_VERIFY_TOKEN` matches Meta Dashboard during `GET` verification, and `WHATSAPP_APP_SECRET` matches your Meta App Secret for `POST` requests.
+- **WhatsApp webhook returns `403`**: Confirm `TWILIO_AUTH_TOKEN` matches your Twilio Console Auth Token and that the Sandbox webhook URL in Twilio uses the exact `https://` URL (with `ProxyFix` handling `X-Forwarded-Proto` behind `ngrok`).
 - **Production HTTPS cookies**: Set `SESSION_COOKIE_SECURE=true` in `.env` only when serving behind HTTPS (TLS reverse proxy, Render, Nginx, etc.); leave `false` for plain `http://localhost` testing.

@@ -25,20 +25,15 @@ This repository includes ready-to-use deployment descriptors:
    - `CHROMA_PERSIST_DIR` (`vector_store/chroma/`)
 4. Ensure filesystem permissions restrict `uploads/`, `vector_store/`, and `logs/` to the application service user only.
 
-## 4. Production WhatsApp Business Cloud API Webhook Setup
+## 4. Production Twilio WhatsApp Webhook Setup
 
-1. Create a Meta App in **Meta for Developers** and add the **WhatsApp** product.
+1. Create a free account at [Twilio Console](https://console.twilio.com/) and activate the **WhatsApp Sandbox** (or configure a registered Twilio WhatsApp Sender for production).
 2. Set environment secrets on your production server:
-   - `WHATSAPP_PHONE_NUMBER_ID`
-   - `WHATSAPP_ACCESS_TOKEN` (System User permanent token)
-   - `WHATSAPP_VERIFY_TOKEN` (strong random string)
-   - `WHATSAPP_APP_SECRET` (Meta App Secret for `X-Hub-Signature-256` HMAC verification)
-3. Approve your outbound utility templates in WhatsApp Manager:
-   - `medical_report_ready` (body parameters: patient name, report title, report code)
-   - `appointment_reminder` (body parameters: patient name, hospital name, doctor name, department, date/time)
-   - `appointment_update` (body parameters: patient name, appointment code, status, doctor name, department, date/time)
-4. Configure the Webhook Callback URL in Meta Developer Dashboard:
-   - **Callback URL:** `https://<your-production-domain>/whatsapp/webhook`
-   - **Verify Token:** value of `WHATSAPP_VERIFY_TOKEN`
-   - Subscribe to the `messages` webhook field.
-5. Verify `/health` returns HTTP `200` (`"status": "healthy"`, `"database": "connected"`).
+   - `TWILIO_ACCOUNT_SID` (`AC...`)
+   - `TWILIO_AUTH_TOKEN` (used both for Twilio REST API auth and `X-Twilio-Signature` HMAC-SHA1 webhook verification)
+   - `TWILIO_WHATSAPP_NUMBER` (e.g., `whatsapp:+14155238886` for Sandbox)
+   - `PUBLIC_BASE_URL` (`https://<your-production-domain>` — required if attaching signed report PDFs via `MediaUrl`)
+   - *(Optional for production outside Sandbox)* `TWILIO_REPORT_CONTENT_SID`, `TWILIO_APPOINTMENT_CONTENT_SID`, `TWILIO_APPOINTMENT_UPDATE_CONTENT_SID`
+3. Configure the Webhook URL in Twilio Console (**Messaging > Try it out > Send a WhatsApp message > Sandbox Settings**):
+   - **When a message comes in:** `https://<your-production-domain>/whatsapp/webhook` (`HTTP POST`)
+4. Verify `/health` returns HTTP `200` (`"status": "healthy"`, `"database": "connected"`).

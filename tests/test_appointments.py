@@ -1,6 +1,3 @@
-import hashlib
-import hmac
-import json
 import secrets
 from datetime import datetime, timedelta
 import pytest
@@ -12,6 +9,7 @@ from app.models.appointment_model import (
 )
 from app.models.user_model import get_patient_by_user_id, get_user_by_email
 from app.services.appointment_service import dispatch_due_appointment_reminders
+from app.services.whatsapp_client import compute_twilio_signature
 from app.services.whatsapp_service import request_whatsapp_link, verify_whatsapp_otp
 from app.utils.db import get_db_connection
 
@@ -85,33 +83,19 @@ def _cleanup(app, emails):
         cursor.close()
 
 
-def _signed_webhook(client, secret, phone, text, wa_id):
-    payload = {
-        "entry": [
-            {
-                "changes": [
-                    {
-                        "value": {
-                            "messages": [
-                                {
-                                    "from": phone,
-                                    "id": wa_id,
-                                    "type": "text",
-                                    "text": {"body": text},
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
-        ]
+def _signed_webhook(client, auth_token, phone, text, msg_sid):
+    form_dict = {
+        "From": f"whatsapp:+{phone}",
+        "To": "whatsapp:+14155238886",
+        "MessageSid": msg_sid,
+        "Body": text,
+        "NumMedia": "0",
     }
-    raw = json.dumps(payload).encode("utf-8")
-    sig = "sha256=" + hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+    sig = compute_twilio_signature("http://localhost/whatsapp/webhook", form_dict, auth_token)
     return client.post(
         "/whatsapp/webhook",
-        data=raw,
-        headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig},
+        data=form_dict,
+        headers={"X-Twilio-Signature": sig},
     )
 
 
@@ -126,15 +110,23 @@ def test_appointments_reminders_dedup_cancellation_and_questions(app, client, mo
     sent_templates = []
     sent_texts = []
 
-    app.config["WHATSAPP_APP_SECRET"] = "apt-wa-secret"
+    app.config["TWILIO_AUTH_TOKEN"] = "apt-wa-secret"
 
-    def fake_send_template(to_phone, template_name, language_code="en_US", body_parameters=None):
-        msg_id = f"wamid.apt.{secrets.token_hex(4)}"
-        sent_templates.append({"to": to_phone, "template": template_name, "params": body_parameters, "id": msg_id})
+    def fake_send_template(
+        to_phone, template_name, language_code="en_US", body_parameters=None, fallback_body=None
+    ):
+        msg_id = f"SMappt{secrets.token_hex(6)}"
+        sent_templates.append({
+            "to": to_phone,
+            "template": template_name,
+            "params": body_parameters,
+            "body": fallback_body,
+            "id": msg_id,
+        })
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
 
     def fake_send_text(to_phone, body_text):
-        msg_id = f"wamid.txt.{secrets.token_hex(4)}"
+        msg_id = f"SMtxt{secrets.token_hex(6)}"
         sent_texts.append({"to": to_phone, "body": body_text, "id": msg_id})
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
 

@@ -1,6 +1,7 @@
-import hmac
-from flask import Blueprint, Response, current_app, jsonify, request
-from app.services.whatsapp_client import verify_webhook_signature
+from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file
+from app.models.report_model import get_report_by_id
+from app.services.report_service import resolve_safe_report_path
+from app.services.whatsapp_client import verify_signed_media_token, verify_webhook_signature
 from app.services.whatsapp_service import handle_whatsapp_webhook_payload
 
 whatsapp_bp = Blueprint("whatsapp", __name__, url_prefix="/whatsapp")
@@ -8,32 +9,48 @@ whatsapp_bp = Blueprint("whatsapp", __name__, url_prefix="/whatsapp")
 
 @whatsapp_bp.route("/webhook", methods=["GET", "POST"])
 def webhook():
-    """Handle Meta WhatsApp Business Cloud API webhook verification and incoming events."""
+    """Handle Twilio WhatsApp Sandbox / Messaging webhook verification and incoming events."""
     if request.method == "GET":
-        mode = request.args.get("hub.mode", "")
-        token = request.args.get("hub.verify_token", "")
-        challenge = request.args.get("hub.challenge", "")
-        expected_token = current_app.config.get("WHATSAPP_VERIFY_TOKEN", "")
+        return jsonify({"status": "ok", "provider": "twilio_whatsapp"}), 200
 
-        if (
-            mode == "subscribe"
-            and expected_token
-            and hmac.compare_digest(token, expected_token)
-        ):
-            return Response(challenge, status=200, mimetype="text/plain")
-        return jsonify({"error": "Webhook verification failed."}), 403
+    form_data = request.form.to_dict(flat=True)
+    auth_token = current_app.config.get("TWILIO_AUTH_TOKEN", "")
+    signature = request.headers.get("X-Twilio-Signature", "")
 
-    # POST: Verify signature when WHATSAPP_APP_SECRET is configured
-    app_secret = current_app.config.get("WHATSAPP_APP_SECRET", "")
-    signature = request.headers.get("X-Hub-Signature-256", "")
-    raw_body = request.get_data()
+    if not verify_webhook_signature(request.url, form_data, signature, auth_token):
+        return jsonify({"error": "Invalid Twilio webhook signature."}), 403
 
-    if not verify_webhook_signature(raw_body, signature, app_secret):
-        return jsonify({"error": "Invalid webhook signature."}), 403
+    has_sender = bool((form_data.get("From") or "").strip())
+    has_status = bool((form_data.get("MessageStatus") or form_data.get("SmsStatus") or "").strip())
+    if not form_data or (not has_sender and not has_status):
+        return jsonify({"error": "Malformed Twilio webhook payload."}), 400
 
-    payload = request.get_json(silent=True)
-    if payload is None:
-        return jsonify({"error": "Malformed JSON webhook payload."}), 400
+    handle_whatsapp_webhook_payload(form_data)
+    return Response(
+        '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
+        status=200,
+        mimetype="text/xml",
+    )
 
-    result = handle_whatsapp_webhook_payload(payload)
-    return jsonify({"status": "ok", **result}), 200
+
+@whatsapp_bp.route("/media/<token>", methods=["GET"])
+def signed_media(token):
+    """Serve a medical report temporarily via short-lived HMAC token for Twilio MediaUrl delivery."""
+    report_id = verify_signed_media_token(token)
+    if not report_id:
+        abort(403)
+
+    report = get_report_by_id(report_id)
+    if not report:
+        abort(404)
+
+    file_path = resolve_safe_report_path(report["file_path"])
+    if not file_path or not file_path.is_file():
+        abort(404)
+
+    return send_file(
+        file_path,
+        mimetype=report["mime_type"],
+        as_attachment=False,
+        download_name=report["original_filename"],
+    )

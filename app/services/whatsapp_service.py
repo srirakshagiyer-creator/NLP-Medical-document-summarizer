@@ -191,25 +191,29 @@ def send_report_to_patient_whatsapp(report_id, staff_hospital_id):
         )
 
     phone = link["phone_number"]
-    template_name = current_app.config.get("WHATSAPP_REPORT_TEMPLATE_NAME", "medical_report_ready")
-    template_lang = current_app.config.get("WHATSAPP_TEMPLATE_LANGUAGE", "en_US")
+    template_name = "medical_report_ready"
+    notif_text = (
+        f"Hello {report['patient_name']}, your hospital medical report "
+        f"*{report['report_title']}* ({report['report_code']}) is now ready on MediDoc AI. "
+        f"Reply *SUMMARY {report['report_code']}* for a plain-language summary."
+    )
 
-    # 1. Respect WhatsApp Business rules: approved template for hospital-initiated notification
     tmpl_res = send_template_message(
         to_phone=phone,
         template_name=template_name,
-        language_code=template_lang,
+        language_code="en_US",
         body_parameters=[
             report["patient_name"],
             report["report_title"],
             report["report_code"],
         ],
+        fallback_body=notif_text,
     )
     log_whatsapp_message(
         phone_number=phone,
         direction="outbound",
         message_type="template",
-        message_body=f"Template '{template_name}': {report['report_title']} ({report['report_code']})",
+        message_body=f"Report ready notification ({template_name}): {report['report_title']} ({report['report_code']})",
         patient_id=report["patient_id"],
         wa_message_id=tmpl_res.get("wa_message_id"),
         report_id=report["id"],
@@ -218,7 +222,7 @@ def send_report_to_patient_whatsapp(report_id, staff_hospital_id):
     )
 
     if not tmpl_res.get("ok"):
-        return False, 502, f"WhatsApp template delivery failed: {tmpl_res.get('detail')}"
+        return False, 502, f"WhatsApp notification delivery failed: {tmpl_res.get('detail')}"
 
     # 2. Send document attachment when file exists on disk
     file_path = resolve_safe_report_path(report["file_path"])
@@ -229,6 +233,7 @@ def send_report_to_patient_whatsapp(report_id, staff_hospital_id):
             mime_type=report["mime_type"],
             filename=report["original_filename"],
             caption=f"{report['report_title']} ({report['report_code']}). Reply SUMMARY for a plain-language overview.",
+            report_id=report["id"],
         )
         log_whatsapp_message(
             phone_number=phone,
@@ -446,29 +451,28 @@ def _handle_verified_text_message(link, text):
     )
 
 
-def _handle_incoming_media(link, message):
-    """Download incoming PDF/image from WhatsApp and run existing upload, OCR, summary, and RAG pipelines."""
+def _handle_incoming_media(link, payload):
+    """Download incoming PDF/image from Twilio WhatsApp and run existing upload, OCR, summary, and RAG pipelines."""
     patient = get_patient_by_id(link["patient_id"])
     phone = link["phone_number"]
-    msg_type = message.get("type")
-    media_obj = message.get(msg_type) or {}
-    media_id = media_obj.get("id")
-    caption = (media_obj.get("caption") or "").strip()
+    media_url = (payload.get("MediaUrl0") or "").strip()
+    caption = (payload.get("Body") or "").strip()
+    media_content_type = (payload.get("MediaContentType0") or "").split(";")[0].strip().lower()
+    msg_sid = (payload.get("MessageSid") or "media")[:12]
 
-    if not media_id:
+    if not media_url:
         _send_and_log_text(phone, "Incoming media was missing a file reference.", patient_id=patient["id"])
         return
 
-    ok_dl, media_info, dl_err = download_media(media_id)
+    ok_dl, media_info, dl_err = download_media(media_url)
     if not ok_dl:
         _send_and_log_text(phone, dl_err, patient_id=patient["id"])
         return
 
-    mime_type = (media_obj.get("mime_type") or media_info.get("mime_type") or "").split(";")[0].strip().lower()
-    orig_filename = media_obj.get("filename")
-    if not orig_filename:
-        ext = MIME_EXTENSION_GUESS.get(mime_type, "bin")
-        orig_filename = f"whatsapp_{msg_type}_{media_id[:8]}.{ext}"
+    mime_type = (media_content_type or media_info.get("mime_type") or "").split(";")[0].strip().lower()
+    is_image = mime_type.startswith("image/")
+    ext = MIME_EXTENSION_GUESS.get(mime_type, "bin")
+    orig_filename = f"whatsapp_{'image' if is_image else 'document'}_{msg_sid}.{ext}"
 
     file_storage = FileStorage(
         stream=io.BytesIO(media_info["bytes"]),
@@ -479,9 +483,9 @@ def _handle_incoming_media(link, message):
     report_title = caption if len(caption) >= 3 else f"WhatsApp Medical Document ({orig_filename})"
     form_data = {
         "report_title": report_title[:180],
-        "report_type": "Scanned Medical Document" if msg_type == "image" else "External Laboratory Report",
+        "report_type": "Scanned Medical Document" if is_image else "External Laboratory Report",
         "report_source": "Patient External Upload",
-        "notes": "Uploaded via WhatsApp Business Cloud API",
+        "notes": "Uploaded via Twilio WhatsApp Bot",
     }
 
     ok_up, created, errors = upload_external_patient_document(
@@ -530,103 +534,116 @@ def _handle_incoming_media(link, message):
 
 
 def handle_whatsapp_webhook_payload(payload):
-    """Process an incoming Meta WhatsApp Business Cloud API webhook JSON payload."""
+    """Process an incoming Twilio WhatsApp webhook form payload."""
     if not isinstance(payload, dict):
         return {"processed": 0, "errors": ["Invalid webhook payload format."]}
 
     processed = 0
     errors = []
 
-    for entry in payload.get("entry") or []:
-        for change in entry.get("changes") or []:
-            value = change.get("value") or {}
+    # 1. Handle Twilio delivery status callbacks (MessageStatus / SmsStatus)
+    msg_status = (payload.get("MessageStatus") or payload.get("SmsStatus") or "").strip().lower()
+    msg_sid = (payload.get("MessageSid") or payload.get("SmsSid") or "").strip() or None
+    if msg_status and msg_sid and not (payload.get("Body") or payload.get("MediaUrl0")):
+        err_msg = payload.get("ErrorMessage") or (
+            f"Twilio error {payload['ErrorCode']}" if payload.get("ErrorCode") else None
+        )
+        update_whatsapp_message_status(msg_sid, msg_status, err_msg)
+        return {"processed": 1, "errors": errors}
 
-            # 1. Handle outbound message delivery statuses
-            for status_obj in value.get("statuses") or []:
-                wa_id = status_obj.get("id")
-                status_val = status_obj.get("status", "unknown")
-                err_list = status_obj.get("errors") or []
-                err_msg = err_list[0].get("title") if err_list else None
-                update_whatsapp_message_status(wa_id, status_val, err_msg)
+    # 2. Handle inbound WhatsApp message from Twilio
+    sender_raw = (payload.get("From") or "").strip()
+    if not sender_raw:
+        return {"processed": 0, "errors": ["Missing sender phone number."]}
 
-            # 2. Handle incoming messages
-            for message in value.get("messages") or []:
-                sender_raw = message.get("from") or ""
-                sender_phone = normalize_phone_number(sender_raw) or sender_raw
-                msg_type = message.get("type") or "unknown"
-                wa_msg_id = message.get("id")
-                body_preview = (
-                    (message.get("text") or {}).get("body")
-                    if msg_type == "text"
-                    else f"[{msg_type}]"
-                )
-                logged_body = (
-                    "VERIFY [REDACTED_OTP]"
-                    if msg_type == "text" and body_preview.strip().upper().startswith("VERIFY ")
-                    else body_preview
-                )
+    sender_phone = normalize_phone_number(sender_raw) or sender_raw
+    body_text = (payload.get("Body") or "").strip()
+    try:
+        num_media = int(payload.get("NumMedia") or 0)
+    except (TypeError, ValueError):
+        num_media = 0
 
-                link = get_whatsapp_link_by_phone(sender_phone)
-                patient_id = link["patient_id"] if link else None
+    media_mime = (payload.get("MediaContentType0") or "").split(";")[0].strip().lower()
+    if num_media > 0:
+        if media_mime == "application/pdf":
+            msg_type = "document"
+        elif media_mime.startswith("image/"):
+            msg_type = "image"
+        else:
+            msg_type = media_mime or "media"
+        body_preview = f"[{msg_type}]" + (f" {body_text}" if body_text else "")
+    elif body_text:
+        msg_type = "text"
+        body_preview = body_text
+    else:
+        msg_type = (payload.get("MessageType") or "unsupported").strip().lower()
+        body_preview = f"[{msg_type}]"
 
-                log_whatsapp_message(
-                    phone_number=sender_phone,
-                    direction="inbound",
-                    message_type=msg_type,
-                    message_body=logged_body,
-                    patient_id=patient_id,
-                    wa_message_id=wa_msg_id,
-                    delivery_status="received",
-                )
+    logged_body = (
+        "VERIFY [REDACTED_OTP]"
+        if msg_type == "text" and body_text.upper().startswith("VERIFY ")
+        else body_preview
+    )
 
-                try:
-                    # Check OTP verification message even before verified == 1
-                    if msg_type == "text" and body_preview.strip().upper().startswith("VERIFY "):
-                        code = body_preview.strip().split(None, 1)[1].strip()
-                        ok_v, v_msg = verify_whatsapp_otp(code, phone_number=sender_phone)
-                        _send_and_log_text(sender_phone, v_msg, patient_id=patient_id)
-                        processed += 1
-                        continue
+    link = get_whatsapp_link_by_phone(sender_phone)
+    patient_id = link["patient_id"] if link else None
 
-                    # Enforce verified + consented identity before any medical data access
-                    if not link or not link.get("is_verified") or not link.get("opt_in_consent"):
-                        _send_and_log_text(
-                            sender_phone,
-                            "Your WhatsApp number is not linked and verified with a MediDoc AI patient account. "
-                            "Please sign in to the Patient Portal -> WhatsApp Settings to link and verify your number.",
-                            patient_id=patient_id,
-                        )
-                        processed += 1
-                        continue
+    log_whatsapp_message(
+        phone_number=sender_phone,
+        direction="inbound",
+        message_type=msg_type,
+        message_body=logged_body,
+        patient_id=patient_id,
+        wa_message_id=msg_sid,
+        delivery_status="received",
+    )
 
-                    if msg_type == "text":
-                        _handle_verified_text_message(link, body_preview)
-                    elif msg_type in ("document", "image"):
-                        _handle_incoming_media(link, message)
-                    else:
-                        _send_and_log_text(
-                            sender_phone,
-                            f"Unsupported message type '{msg_type}'. Please send a text command/question, "
-                            "a PDF document, or a medical report image (PNG/JPG). Reply HELP for commands.",
-                            patient_id=patient_id,
-                            msg_type="unsupported",
-                        )
-                    processed += 1
-                except Exception as exc:
-                    errors.append(str(exc))
-                    log_whatsapp_message(
-                        phone_number=sender_phone,
-                        direction="outbound",
-                        message_type="system",
-                        message_body="Internal processing error",
-                        patient_id=patient_id,
-                        delivery_status="failed",
-                        error_detail=str(exc),
-                    )
-                    _send_and_log_text(
-                        sender_phone,
-                        "We encountered an issue processing your request. Please try again or reply HELP.",
-                        patient_id=patient_id,
-                    )
+    try:
+        # Allow OTP verification message even before is_verified == 1
+        if msg_type == "text" and body_text.upper().startswith("VERIFY "):
+            code = body_text.split(None, 1)[1].strip()
+            ok_v, v_msg = verify_whatsapp_otp(code, phone_number=sender_phone)
+            _send_and_log_text(sender_phone, v_msg, patient_id=patient_id)
+            return {"processed": 1, "errors": errors}
+
+        # Enforce verified + opted-in identity before any medical data access
+        if not link or not link.get("is_verified") or not link.get("opt_in_consent"):
+            _send_and_log_text(
+                sender_phone,
+                "Your WhatsApp number is not linked and verified with a MediDoc AI patient account. "
+                "Please sign in to the Patient Portal -> WhatsApp Settings to link and verify your number.",
+                patient_id=patient_id,
+            )
+            return {"processed": 1, "errors": errors}
+
+        if num_media > 0:
+            _handle_incoming_media(link, payload)
+        elif msg_type == "text":
+            _handle_verified_text_message(link, body_text)
+        else:
+            _send_and_log_text(
+                sender_phone,
+                f"Unsupported message type '{msg_type}'. Please send a text command/question, "
+                "a PDF document, or a medical report image (PNG/JPG). Reply HELP for commands.",
+                patient_id=patient_id,
+                msg_type="unsupported",
+            )
+        processed += 1
+    except Exception as exc:
+        errors.append(str(exc))
+        log_whatsapp_message(
+            phone_number=sender_phone,
+            direction="outbound",
+            message_type="system",
+            message_body="Internal processing error",
+            patient_id=patient_id,
+            delivery_status="failed",
+            error_detail=str(exc),
+        )
+        _send_and_log_text(
+            sender_phone,
+            "We encountered an issue processing your request. Please try again or reply HELP.",
+            patient_id=patient_id,
+        )
 
     return {"processed": processed, "errors": errors}

@@ -2,7 +2,7 @@
 
 ## 1. Project Abstract
 
-The **Intelligent Healthcare Document Understanding System (MediDoc AI)** is a full-stack clinical document management, medical Natural Language Processing (NLP), Retrieval-Augmented Generation (RAG), and WhatsApp Business Cloud API platform built with Python Flask and MySQL. The platform bridges the communication gap between hospital systems and patients by securely storing hospital-generated reports and patient-uploaded external medical records, extracting text from both digital PDFs (PyMuPDF) and scanned documents/images (Tesseract OCR), performing Medical Named Entity Recognition (NER) and reference-range comparison without inventing missing ranges, generating patient-friendly non-diagnostic summaries, answering grounded multi-turn questions via ChromaDB semantic retrieval, and delivering consultation schedules, 24-hour appointment reminders, and report summaries through WhatsApp.
+The **Intelligent Healthcare Document Understanding System (MediDoc AI)** is a full-stack clinical document management, medical Natural Language Processing (NLP), Retrieval-Augmented Generation (RAG), and Twilio WhatsApp Bot platform built with Python Flask and MySQL. The platform bridges the communication gap between hospital systems and patients by securely storing hospital-generated reports and patient-uploaded external medical records, extracting text from both digital PDFs (PyMuPDF) and scanned documents/images (Tesseract OCR), performing Medical Named Entity Recognition (NER) and reference-range comparison without inventing missing ranges, generating patient-friendly non-diagnostic summaries, answering grounded multi-turn questions via ChromaDB semantic retrieval, and delivering consultation schedules, 24-hour appointment reminders, and report summaries through WhatsApp.
 
 ---
 
@@ -20,7 +20,7 @@ Patients routinely receive laboratory reports, radiology notes, prescriptions, a
 4. Implement an automated text extraction pipeline using **PyMuPDF** for digital PDFs and **Tesseract OCR** for scanned PDFs and medical images.
 5. Perform **Medical NER** across 8 clinical entity types (`Disease`, `Symptom`, `Medicine`, `Medical Test`, `Test Value`, `Unit`, `Date`, `Medical Observation`) and compare test values strictly against reference ranges stated in the report.
 6. Implement a **ChromaDB RAG** pipeline with page/report citations, multi-turn conversation history, and strict refusal when information is absent or diagnostic/medication advice is requested.
-7. Integrate with the **WhatsApp Business Cloud API** using opt-in consent, OTP phone verification, approved notification templates, inbound document processing, and automated 24-hour appointment reminders.
+7. Integrate with the **Twilio WhatsApp Bot API** using opt-in consent, OTP phone verification, sandbox/template notifications, inbound document processing, and automated 24-hour appointment reminders.
 
 ---
 
@@ -29,7 +29,7 @@ Patients routinely receive laboratory reports, radiology notes, prescriptions, a
 ```mermaid
 flowchart TD
     UserWeb["Patient / Hospital Staff / Admin (Bootstrap 5 Web UI)"] --> FlaskApp["Flask Application Factory (app.py / wsgi.py)"]
-    MetaWA["WhatsApp User (Meta Cloud API Webhook)"] -->|"HTTPS + X-Hub-Signature-256"| FlaskApp
+    TwilioWA["WhatsApp User (Twilio Sandbox Webhook)"] -->|"HTTPS + X-Twilio-Signature"| FlaskApp
 
     subgraph CoreApp["Modular Flask Blueprints & Services"]
         AuthRBAC["Auth & RBAC (auth.py, utils/auth.py)"]
@@ -114,7 +114,7 @@ flowchart LR
     RAGQuery -->|"Grounded Answer + Citations"| Patient
 
     StaffPortal -->|"Schedule / Update Appt"| ApptDB["MySQL (appointments, appointment_reminders)"]
-    ApptDB -->|"24h Due Check + Dedup Key"| WACloud["WhatsApp Cloud API"]
+    ApptDB -->|"24h Due Check + Dedup Key"| TwilioAPI["Twilio WhatsApp API"]
     WACloud -->|"Approved Template Notification"| Patient
 ```
 
@@ -154,7 +154,7 @@ Full automated test suite executed via `pytest -v` against MySQL `8.0.43`, PyMuP
 | `tests/test_nlp_summarization.py` | 3 | 8-category Medical NER, reference-range comparison without invention, DB persistence, incomplete report handling | **3/3 PASSED** |
 | `tests/test_rag_qa.py` | 1 | Page-aware chunking, ChromaDB retrieval, multi-turn Q&A, unsupported refusal, cross-patient `403` isolation | **1/1 PASSED** |
 | `tests/test_patient_portal.py` | 2 | Patient auth guard, dashboard sections, AJAX upload, report detail tabs, retention policy deletion rules | **2/2 PASSED** |
-| `tests/test_whatsapp.py` | 2 | Webhook verification/HMAC/malformed JSON, OTP verification, hospital delivery, commands, inbound PDF, RAG (mocked Meta API) | **2/2 PASSED** |
+| `tests/test_whatsapp.py` | 2 | Twilio webhook verification/HMAC-SHA1/malformed payload, OTP verification, hospital delivery, commands, inbound PDF, RAG (mocked Twilio API) | **2/2 PASSED** |
 | `tests/test_appointments.py` | 1 | Staff appointment creation, cancellation suppression, 24h WhatsApp reminders, deduplication, schedule updates, DB Q&A | **1/1 PASSED** |
 | `tests/test_e2e_workflows.py` | 2 | Security headers, log redaction, path-traversal guard, and End-to-End Workflows 1, 2, and 3 | **2/2 PASSED** |
 

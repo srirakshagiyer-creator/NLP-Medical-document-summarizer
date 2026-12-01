@@ -46,25 +46,19 @@ class Config:
         "deleted by patients. You may delete your own externally uploaded documents at any time."
     )
 
-    # WhatsApp Business Cloud API Configuration
-    WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v21.0").strip()
-    WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
-    WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
-    WHATSAPP_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "").strip()
-    WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "").strip()
-    WHATSAPP_REPORT_TEMPLATE_NAME = os.getenv(
-        "WHATSAPP_REPORT_TEMPLATE_NAME", "medical_report_ready"
+    # Twilio WhatsApp Sandbox / Messaging API Configuration
+    TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+    TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+    TWILIO_WHATSAPP_NUMBER = os.getenv("TWILIO_WHATSAPP_NUMBER", "whatsapp:+14155238886").strip()
+    PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    TWILIO_REPORT_CONTENT_SID = os.getenv("TWILIO_REPORT_CONTENT_SID", "").strip()
+    TWILIO_APPOINTMENT_CONTENT_SID = os.getenv("TWILIO_APPOINTMENT_CONTENT_SID", "").strip()
+    TWILIO_APPOINTMENT_UPDATE_CONTENT_SID = os.getenv(
+        "TWILIO_APPOINTMENT_UPDATE_CONTENT_SID", ""
     ).strip()
-    WHATSAPP_TEMPLATE_LANGUAGE = os.getenv("WHATSAPP_TEMPLATE_LANGUAGE", "en_US").strip()
 
     # Appointment Reminder Configuration
     APPOINTMENT_REMINDER_HOURS = int(os.getenv("APPOINTMENT_REMINDER_HOURS", "24"))
-    WHATSAPP_APPOINTMENT_TEMPLATE_NAME = os.getenv(
-        "WHATSAPP_APPOINTMENT_TEMPLATE_NAME", "appointment_reminder"
-    ).strip()
-    WHATSAPP_APPOINTMENT_UPDATE_TEMPLATE_NAME = os.getenv(
-        "WHATSAPP_APPOINTMENT_UPDATE_TEMPLATE_NAME", "appointment_update"
-    ).strip()
 
     # Session security settings
     SESSION_COOKIE_HTTPONLY = True

@@ -1,5 +1,6 @@
 import os
 from flask import Flask, render_template, request
+from werkzeug.middleware.proxy_fix import ProxyFix
 from config import config_by_name
 from app.utils.db import close_db_connection
 from app.utils.logger import configure_logging
@@ -16,6 +17,7 @@ def create_app(config_name=None):
         static_folder="../static",
         static_url_path="/static",
     )
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
     config_class = config_by_name.get(config_name, config_by_name["development"])
     app.config.from_object(config_class)

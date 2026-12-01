@@ -1,7 +1,4 @@
-import hashlib
-import hmac
 import io
-import json
 import secrets
 import fitz
 import pytest
@@ -12,6 +9,7 @@ from app.models.user_model import get_patient_by_user_id, get_user_by_email
 from app.models.whatsapp_model import get_whatsapp_link_by_patient_id, get_whatsapp_logs_for_patient
 from app.services.rag_service import delete_report_chunks
 from app.services.report_service import resolve_safe_report_path
+from app.services.whatsapp_client import compute_twilio_signature
 from app.services.whatsapp_service import request_whatsapp_link
 from app.utils.db import get_db_connection
 
@@ -109,77 +107,54 @@ def _cleanup(app, emails, report_ids, rel_paths):
         cursor.close()
 
 
-def _signed_webhook_post(client, app_secret, payload_dict):
-    raw = json.dumps(payload_dict).encode("utf-8")
-    headers = {"Content-Type": "application/json"}
-    if app_secret:
-        sig = "sha256=" + hmac.new(app_secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-        headers["X-Hub-Signature-256"] = sig
-    return client.post("/whatsapp/webhook", data=raw, headers=headers)
+def _signed_twilio_post(client, auth_token, form_dict):
+    headers = {}
+    if auth_token:
+        sig = compute_twilio_signature("http://localhost/whatsapp/webhook", form_dict, auth_token)
+        headers["X-Twilio-Signature"] = sig
+    return client.post("/whatsapp/webhook", data=form_dict, headers=headers)
 
 
-def _text_webhook_payload(phone, text, wa_id):
+def _twilio_text_form(phone, text, msg_sid):
     return {
-        "object": "whatsapp_business_account",
-        "entry": [
-            {
-                "changes": [
-                    {
-                        "value": {
-                            "messages": [
-                                {
-                                    "from": phone,
-                                    "id": wa_id,
-                                    "timestamp": "1700000000",
-                                    "type": "text",
-                                    "text": {"body": text},
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
-        ],
+        "From": f"whatsapp:+{phone}",
+        "To": "whatsapp:+14155238886",
+        "MessageSid": msg_sid,
+        "Body": text,
+        "NumMedia": "0",
     }
 
 
 def test_webhook_verification_signature_and_error_handling(app, client):
-    """Verify GET challenge verification, HMAC signature checks, and malformed payload handling."""
-    app.config["WHATSAPP_VERIFY_TOKEN"] = "test-verify-token-xyz"
-    app.config["WHATSAPP_APP_SECRET"] = "test-app-secret-123"
+    """Verify GET status, Twilio X-Twilio-Signature checks, and malformed payload handling."""
+    app.config["TWILIO_AUTH_TOKEN"] = "test-twilio-token-xyz"
 
-    ok_verify = client.get(
-        "/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=test-verify-token-xyz&hub.challenge=987654"
-    )
-    assert ok_verify.status_code == 200
-    assert ok_verify.data == b"987654"
+    ok_get = client.get("/whatsapp/webhook")
+    assert ok_get.status_code == 200
+    assert ok_get.get_json()["provider"] == "twilio_whatsapp"
 
-    bad_verify = client.get(
-        "/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong-token&hub.challenge=987654"
-    )
-    assert bad_verify.status_code == 403
-
-    # Missing/invalid signature rejected
+    # Missing/invalid Twilio signature rejected
+    sample_form = _twilio_text_form("15551234567", "HELP", "SMtest001")
     bad_sig = client.post(
         "/whatsapp/webhook",
-        data=b"{}",
-        headers={"Content-Type": "application/json", "X-Hub-Signature-256": "sha256=invalid"},
+        data=sample_form,
+        headers={"X-Twilio-Signature": "invalid-signature"},
     )
     assert bad_sig.status_code == 403
 
-    # Malformed JSON with valid signature returns 400
-    raw_bad_json = b"{not-valid-json"
-    sig_bad = "sha256=" + hmac.new(b"test-app-secret-123", raw_bad_json, hashlib.sha256).hexdigest()
-    bad_json_resp = client.post(
+    # Empty/missing sender payload with valid signature returns 400
+    bad_form = {"UnknownField": "value"}
+    sig_bad = compute_twilio_signature("http://localhost/whatsapp/webhook", bad_form, "test-twilio-token-xyz")
+    bad_payload_resp = client.post(
         "/whatsapp/webhook",
-        data=raw_bad_json,
-        headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig_bad},
+        data=bad_form,
+        headers={"X-Twilio-Signature": sig_bad},
     )
-    assert bad_json_resp.status_code == 400
+    assert bad_payload_resp.status_code == 400
 
 
 def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, client, monkeypatch):
-    """Verify linking, OTP verification, hospital report delivery, commands, media upload, and RAG Q&A."""
+    """Verify Twilio linking, OTP verification, hospital delivery, commands, media upload, and RAG Q&A."""
     tag = secrets.token_hex(4)
     staff_email = f"wa.staff.{tag}@example.org"
     pat_a_email = f"wa.pata.{tag}@example.org"
@@ -191,32 +166,36 @@ def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, c
     rel_paths = []
     sent_messages = []
 
-    app.config["WHATSAPP_APP_SECRET"] = "wa-secret-key"
+    app.config["TWILIO_AUTH_TOKEN"] = "twilio-secret-key"
 
-    # Mock outbound WhatsApp Cloud API calls so tests verify exact payloads & delivery without live Meta token
+    # Mock outbound Twilio API calls so tests verify exact payloads & delivery without live credentials
     def fake_send_text(to_phone, body_text):
-        msg_id = f"wamid.txt.{secrets.token_hex(4)}"
+        msg_id = f"SMtxt{secrets.token_hex(6)}"
         sent_messages.append({"kind": "text", "to": to_phone, "body": body_text, "id": msg_id})
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
 
-    def fake_send_template(to_phone, template_name, language_code="en_US", body_parameters=None):
-        msg_id = f"wamid.tpl.{secrets.token_hex(4)}"
+    def fake_send_template(
+        to_phone, template_name, language_code="en_US", body_parameters=None, fallback_body=None
+    ):
+        msg_id = f"SMtpl{secrets.token_hex(6)}"
         sent_messages.append({
             "kind": "template",
             "to": to_phone,
             "template": template_name,
             "params": body_parameters,
+            "body": fallback_body,
             "id": msg_id,
         })
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
 
-    def fake_upload_send_doc(to_phone, file_path, mime_type, filename, caption=None):
-        msg_id = f"wamid.doc.{secrets.token_hex(4)}"
+    def fake_upload_send_doc(to_phone, file_path, mime_type, filename, caption=None, report_id=None):
+        msg_id = f"SMdoc{secrets.token_hex(6)}"
         sent_messages.append({
             "kind": "document",
             "to": to_phone,
             "filename": filename,
             "caption": caption,
+            "report_id": report_id,
             "id": msg_id,
         })
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
@@ -227,13 +206,13 @@ def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, c
         "Impression: Elevated total cholesterol noted.",
     ])
     fake_media_store = {
-        "media_valid_pdf": {"bytes": incoming_pdf_bytes, "mime_type": "application/pdf"},
-        "media_bad_exe": {"bytes": b"MZ_NOT_A_PDF", "mime_type": "application/octet-stream"},
+        "https://api.twilio.com/media/valid.pdf": {"bytes": incoming_pdf_bytes, "mime_type": "application/pdf"},
+        "https://api.twilio.com/media/virus.exe": {"bytes": b"MZ_NOT_A_PDF", "mime_type": "application/octet-stream"},
     }
 
-    def fake_download_media(media_id):
-        if media_id in fake_media_store:
-            return True, fake_media_store[media_id], None
+    def fake_download_media(media_url):
+        if media_url in fake_media_store:
+            return True, fake_media_store[media_url], None
         return False, None, "Media not found."
 
     monkeypatch.setattr("app.services.whatsapp_service.send_text_message", fake_send_text)
@@ -278,10 +257,11 @@ def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, c
         assert len([m for m in sent_messages if m["kind"] == "template"]) == 0
 
         # 2. Unlinked / unverified phone cannot access reports via webhook
-        unlinked_resp = _signed_webhook_post(
-            client, "wa-secret-key", _text_webhook_payload(phone_b, "MY REPORTS", "wamid.in.1")
+        unlinked_resp = _signed_twilio_post(
+            client, "twilio-secret-key", _twilio_text_form(phone_b, "MY REPORTS", "SM.in.1")
         )
         assert unlinked_resp.status_code == 200
+        assert "<Response></Response>" in unlinked_resp.text
         assert "not linked and verified" in sent_messages[-1]["body"].lower()
 
         # 3. Link Patient A without consent fails; with consent generates OTP
@@ -294,9 +274,9 @@ def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, c
             assert ok_link is True
             otp_code = link_info["otp_code"]
 
-        # Verify via WhatsApp message "VERIFY <otp>"
-        verify_resp = _signed_webhook_post(
-            client, "wa-secret-key", _text_webhook_payload(phone_a, f"VERIFY {otp_code}", "wamid.in.2")
+        # Verify via Twilio WhatsApp message "VERIFY <otp>"
+        verify_resp = _signed_twilio_post(
+            client, "twilio-secret-key", _twilio_text_form(phone_a, f"VERIFY {otp_code}", "SM.in.2")
         )
         assert verify_resp.status_code == 200
         assert "verified successfully" in sent_messages[-1]["body"].lower()
@@ -306,7 +286,7 @@ def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, c
             assert link_row["is_verified"] == 1
             assert link_row["opt_in_consent"] == 1
 
-        # 4. Staff sends hospital report via WhatsApp -> template + document delivered to Patient A
+        # 4. Staff sends hospital report via WhatsApp -> notification + document delivered to Patient A
         send_resp = client.post(f"/reports/{hosp_rpt['id']}/send-whatsapp", follow_redirects=False)
         assert send_resp.status_code == 302
         tpl_msgs = [m for m in sent_messages if m["kind"] == "template"]
@@ -317,110 +297,88 @@ def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, c
         assert doc_msgs[0]["filename"] == "hosp_blood.pdf"
 
         # 5. Commands: HELP, MY REPORTS, APPOINTMENTS, SUMMARY
-        _signed_webhook_post(client, "wa-secret-key", _text_webhook_payload(phone_a, "HELP", "wamid.in.3"))
+        _signed_twilio_post(client, "twilio-secret-key", _twilio_text_form(phone_a, "HELP", "SM.in.3"))
         assert "MY REPORTS" in sent_messages[-1]["body"]
 
-        _signed_webhook_post(client, "wa-secret-key", _text_webhook_payload(phone_a, "MY REPORTS", "wamid.in.4"))
+        _signed_twilio_post(client, "twilio-secret-key", _twilio_text_form(phone_a, "MY REPORTS", "SM.in.4"))
         assert hosp_rpt["report_code"] in sent_messages[-1]["body"]
 
-        _signed_webhook_post(client, "wa-secret-key", _text_webhook_payload(phone_a, "APPOINTMENTS", "wamid.in.5"))
+        _signed_twilio_post(client, "twilio-secret-key", _twilio_text_form(phone_a, "APPOINTMENTS", "SM.in.5"))
         assert sent_messages[-1]["to"] == phone_a
 
-        _signed_webhook_post(
+        _signed_twilio_post(
             client,
-            "wa-secret-key",
-            _text_webhook_payload(phone_a, f"SUMMARY {hosp_rpt['report_code']}", "wamid.in.6"),
+            "twilio-secret-key",
+            _twilio_text_form(phone_a, f"SUMMARY {hosp_rpt['report_code']}", "SM.in.6"),
         )
         assert "10.9" in sent_messages[-1]["body"]
         assert "below reference range" in sent_messages[-1]["body"].lower()
 
         # 6. Multi-turn RAG questions via WhatsApp on the active report
-        _signed_webhook_post(
-            client, "wa-secret-key", _text_webhook_payload(phone_a, "What is my Hemoglobin level?", "wamid.in.7")
+        _signed_twilio_post(
+            client, "twilio-secret-key", _twilio_text_form(phone_a, "What is my Hemoglobin level?", "SM.in.7")
         )
         assert "10.9" in sent_messages[-1]["body"]
 
-        _signed_webhook_post(
-            client, "wa-secret-key", _text_webhook_payload(phone_a, "What does Hemoglobin mean?", "wamid.in.8")
+        _signed_twilio_post(
+            client, "twilio-secret-key", _twilio_text_form(phone_a, "What does Hemoglobin mean?", "SM.in.8")
         )
         assert "red blood cells" in sent_messages[-1]["body"].lower()
 
         # 7. Incoming invalid document rejected safely
-        bad_media_payload = {
-            "entry": [
-                {
-                    "changes": [
-                        {
-                            "value": {
-                                "messages": [
-                                    {
-                                        "from": phone_a,
-                                        "id": "wamid.in.9",
-                                        "type": "document",
-                                        "document": {
-                                            "id": "media_bad_exe",
-                                            "mime_type": "application/octet-stream",
-                                            "filename": "virus.exe",
-                                        },
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
-            ]
+        bad_media_form = {
+            "From": f"whatsapp:+{phone_a}",
+            "To": "whatsapp:+14155238886",
+            "MessageSid": "SM.in.9",
+            "NumMedia": "1",
+            "MediaUrl0": "https://api.twilio.com/media/virus.exe",
+            "MediaContentType0": "application/octet-stream",
+            "Body": "",
         }
-        _signed_webhook_post(client, "wa-secret-key", bad_media_payload)
+        _signed_twilio_post(client, "twilio-secret-key", bad_media_form)
         assert "could not accept this file" in sent_messages[-1]["body"].lower()
 
         # 8. Incoming valid PDF document processed, summarized, and indexed for Patient A
-        good_media_payload = {
-            "entry": [
-                {
-                    "changes": [
-                        {
-                            "value": {
-                                "messages": [
-                                    {
-                                        "from": phone_a,
-                                        "id": "wamid.in.10",
-                                        "type": "document",
-                                        "document": {
-                                            "id": "media_valid_pdf",
-                                            "mime_type": "application/pdf",
-                                            "filename": "lipid_panel.pdf",
-                                            "caption": "External Cholesterol Test",
-                                        },
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
-            ]
+        good_media_form = {
+            "From": f"whatsapp:+{phone_a}",
+            "To": "whatsapp:+14155238886",
+            "MessageSid": "SM.in.10",
+            "NumMedia": "1",
+            "MediaUrl0": "https://api.twilio.com/media/valid.pdf",
+            "MediaContentType0": "application/pdf",
+            "Body": "External Cholesterol Test",
         }
-        _signed_webhook_post(client, "wa-secret-key", good_media_payload)
+        _signed_twilio_post(client, "twilio-secret-key", good_media_form)
         assert "235" in sent_messages[-1]["body"]
         assert "above reference range" in sent_messages[-1]["body"].lower()
 
-        # 9. Unsupported message type (e.g. sticker) handled gracefully
-        unsupported_payload = {
-            "entry": [
-                {
-                    "changes": [
-                        {
-                            "value": {
-                                "messages": [
-                                    {"from": phone_a, "id": "wamid.in.11", "type": "sticker", "sticker": {"id": "stk1"}}
-                                ]
-                            }
-                        }
-                    ]
-                }
-            ]
+        # 9. Unsupported message type (e.g., sticker with no Body/MediaUrl) handled gracefully
+        unsupported_form = {
+            "From": f"whatsapp:+{phone_a}",
+            "To": "whatsapp:+14155238886",
+            "MessageSid": "SM.in.11",
+            "MessageType": "sticker",
+            "NumMedia": "0",
+            "Body": "",
         }
-        _signed_webhook_post(client, "wa-secret-key", unsupported_payload)
+        _signed_twilio_post(client, "twilio-secret-key", unsupported_form)
         assert "unsupported message type" in sent_messages[-1]["body"].lower()
+
+        # 10. Signed Twilio MediaUrl download endpoint works for valid tokens & rejects tampered tokens
+        with app.app_context():
+            from app.services.whatsapp_client import create_signed_media_token
+            tok = create_signed_media_token(hosp_rpt["id"])
+        assert client.get(f"/whatsapp/media/{tok}").status_code == 200
+        assert client.get("/whatsapp/media/999.9999999999.tampered").status_code == 403
+
+        # 11. Twilio outbound delivery status callback updates logged status
+        status_cb = {
+            "MessageSid": tpl_msgs[0]["id"],
+            "MessageStatus": "delivered",
+            "From": "whatsapp:+14155238886",
+            "To": f"whatsapp:+{phone_a}",
+        }
+        assert _signed_twilio_post(client, "twilio-secret-key", status_cb).status_code == 200
 
         # Verify logs persisted and external PDF saved for Patient A
         with app.app_context():
@@ -433,5 +391,6 @@ def test_whatsapp_end_to_end_verification_delivery_commands_media_and_rag(app, c
 
             logs = get_whatsapp_logs_for_patient(patient_a["id"], limit=50)
             assert len(logs) >= 10
+            assert any(l["wa_message_id"] == tpl_msgs[0]["id"] and l["delivery_status"] == "delivered" for l in logs)
     finally:
         _cleanup(app, [staff_email, pat_a_email, pat_b_email], report_ids, rel_paths)

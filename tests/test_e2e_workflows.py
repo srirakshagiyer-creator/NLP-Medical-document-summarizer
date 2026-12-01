@@ -1,7 +1,4 @@
-import hashlib
-import hmac
 import io
-import json
 import logging
 import secrets
 from datetime import datetime, timedelta
@@ -16,6 +13,7 @@ from app.models.user_model import get_patient_by_user_id, get_user_by_email
 from app.services.appointment_service import dispatch_due_appointment_reminders
 from app.services.rag_service import delete_report_chunks
 from app.services.report_service import resolve_safe_report_path
+from app.services.whatsapp_client import compute_twilio_signature
 from app.services.whatsapp_service import request_whatsapp_link, verify_whatsapp_otp
 from app.utils.db import get_db_connection
 from app.utils.logger import PrivacyRedactingFilter
@@ -114,33 +112,19 @@ def _cleanup(app, emails, report_ids, rel_paths):
         cursor.close()
 
 
-def _signed_webhook(client, secret, phone, text, wa_id):
-    payload = {
-        "entry": [
-            {
-                "changes": [
-                    {
-                        "value": {
-                            "messages": [
-                                {
-                                    "from": phone,
-                                    "id": wa_id,
-                                    "type": "text",
-                                    "text": {"body": text},
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
-        ]
+def _signed_webhook(client, auth_token, phone, text, msg_sid):
+    form_dict = {
+        "From": f"whatsapp:+{phone}",
+        "To": "whatsapp:+14155238886",
+        "MessageSid": msg_sid,
+        "Body": text,
+        "NumMedia": "0",
     }
-    raw = json.dumps(payload).encode("utf-8")
-    sig = "sha256=" + hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+    sig = compute_twilio_signature("http://localhost/whatsapp/webhook", form_dict, auth_token)
     return client.post(
         "/whatsapp/webhook",
-        data=raw,
-        headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig},
+        data=form_dict,
+        headers={"X-Twilio-Signature": sig},
     )
 
 
@@ -183,20 +167,29 @@ def test_end_to_end_workflows_1_2_3(app, client, monkeypatch):
     rel_paths = []
     wa_events = []
 
-    app.config["WHATSAPP_APP_SECRET"] = "e2e-wa-secret"
+    app.config["TWILIO_AUTH_TOKEN"] = "e2e-wa-secret"
 
     def fake_send_text(to_phone, body_text):
-        msg_id = f"wamid.e2e.txt.{secrets.token_hex(4)}"
+        msg_id = f"SMe2etxt{secrets.token_hex(5)}"
         wa_events.append({"kind": "text", "to": to_phone, "body": body_text, "id": msg_id})
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
 
-    def fake_send_template(to_phone, template_name, language_code="en_US", body_parameters=None):
-        msg_id = f"wamid.e2e.tpl.{secrets.token_hex(4)}"
-        wa_events.append({"kind": "template", "to": to_phone, "template": template_name, "params": body_parameters, "id": msg_id})
+    def fake_send_template(
+        to_phone, template_name, language_code="en_US", body_parameters=None, fallback_body=None
+    ):
+        msg_id = f"SMe2etpl{secrets.token_hex(5)}"
+        wa_events.append({
+            "kind": "template",
+            "to": to_phone,
+            "template": template_name,
+            "params": body_parameters,
+            "body": fallback_body,
+            "id": msg_id,
+        })
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
 
-    def fake_upload_send_doc(to_phone, file_path, mime_type, filename, caption=None):
-        msg_id = f"wamid.e2e.doc.{secrets.token_hex(4)}"
+    def fake_upload_send_doc(to_phone, file_path, mime_type, filename, caption=None, report_id=None):
+        msg_id = f"SMe2edoc{secrets.token_hex(5)}"
         wa_events.append({"kind": "document", "to": to_phone, "filename": filename, "id": msg_id})
         return {"ok": True, "status": "sent", "wa_message_id": msg_id, "detail": None}
 

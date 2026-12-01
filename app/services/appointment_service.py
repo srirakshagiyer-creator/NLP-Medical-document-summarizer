@@ -109,18 +109,18 @@ def schedule_hospital_appointment(form_data, hospital_id, staff_id, require_futu
 
 
 def _send_appointment_template_notice(appointment, reminder_type, template_name, body_params, log_text):
-    """Send a template-based WhatsApp appointment reminder or schedule update notification."""
+    """Send a Twilio WhatsApp appointment reminder or schedule update notification."""
     link = get_whatsapp_link_by_patient_id(appointment["patient_id"])
     if not link or not link.get("is_verified") or not link.get("opt_in_consent"):
         return "Skipped", None, "Patient has not verified and opted in to WhatsApp."
 
     phone = link["phone_number"]
-    lang = current_app.config.get("WHATSAPP_TEMPLATE_LANGUAGE", "en_US")
     res = send_template_message(
         to_phone=phone,
         template_name=template_name,
-        language_code=lang,
+        language_code="en_US",
         body_parameters=body_params,
+        fallback_body=log_text,
     )
     status_label = (
         "Sent" if res.get("status") == "sent"
@@ -242,10 +242,8 @@ def cancel_hospital_appointment(appointment_id, hospital_id):
 
 
 def _notify_appointment_change(appointment, reminder_type):
-    """Send WhatsApp template notification when hospital changes or cancels an appointment."""
-    template_name = current_app.config.get(
-        "WHATSAPP_APPOINTMENT_UPDATE_TEMPLATE_NAME", "appointment_update"
-    )
+    """Send Twilio WhatsApp notification when hospital changes or cancels an appointment."""
+    template_name = "appointment_update"
     appt_dt_str = appointment["appointment_date"].strftime("%Y-%m-%d %H:%M")
     log_text = (
         f"Appointment {appointment['appointment_code']} update ({appointment['status']}): "
@@ -292,7 +290,7 @@ def dispatch_due_appointment_reminders(reference_time=None, hospital_id=None):
         hospital_id=hospital_id,
     )
 
-    template_name = current_app.config.get("WHATSAPP_APPOINTMENT_TEMPLATE_NAME", "appointment_reminder")
+    template_name = "appointment_reminder"
     summary = {"checked": len(due_appointments), "sent": 0, "dry_run": 0, "skipped": 0, "failed": 0}
 
     for appt in due_appointments:
