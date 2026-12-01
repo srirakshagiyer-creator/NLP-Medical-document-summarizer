@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Registration - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-primary-clinical text-white py-3 px-4">
+                    <h1 class="h4 mb-0"><i class="bi bi-person-plus me-2"></i>Patient Account Registration</h1>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted small mb-4">
+                        Create your personal patient portal account to securely access your clinical profile.
+                    </p>
+                    <form method="post" action="{{ url_for('auth.register') }}" novalidate>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="full_name" class="form-label fw-semibold">Full Name <span class="text-danger">*</span></label>
+                                <input type="text" id="full_name" name="full_name"
+                                       class="form-control {% if errors.get('full_name') %}is-invalid{% endif %}"
+                                       value="{{ form_data.get('full_name', '') }}" required>
+                                {% if errors.get('full_name') %}
+                                    <div class="invalid-feedback">{{ errors['full_name'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="email" class="form-label fw-semibold">Email Address <span class="text-danger">*</span></label>
+                                <input type="email" id="email" name="email"
+                                       class="form-control {% if errors.get('email') %}is-invalid{% endif %}"
+                                       value="{{ form_data.get('email', '') }}" required>
+                                {% if errors.get('email') %}
+                                    <div class="invalid-feedback">{{ errors['email'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="phone" class="form-label fw-semibold">Phone Number</label>
+                                <input type="tel" id="phone" name="phone"
+                                       class="form-control {% if errors.get('phone') %}is-invalid{% endif %}"
+                                       value="{{ form_data.get('phone', '') }}" placeholder="+1-555-0100">
+                                {% if errors.get('phone') %}
+                                    <div class="invalid-feedback">{{ errors['phone'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="date_of_birth" class="form-label fw-semibold">Date of Birth <span class="text-danger">*</span></label>
+                                <input type="date" id="date_of_birth" name="date_of_birth"
+                                       class="form-control {% if errors.get('date_of_birth') %}is-invalid{% endif %}"
+                                       value="{{ form_data.get('date_of_birth', '') }}" required>
+                                {% if errors.get('date_of_birth') %}
+                                    <div class="invalid-feedback">{{ errors['date_of_birth'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="gender" class="form-label fw-semibold">Gender <span class="text-danger">*</span></label>
+                                <select id="gender" name="gender"
+                                        class="form-select {% if errors.get('gender') %}is-invalid{% endif %}" required>
+                                    <option value="">Select gender...</option>
+                                    {% for g in ['Male', 'Female', 'Other', 'Prefer not to say'] %}
+                                        <option value="{{ g }}" {% if form_data.get('gender') == g %}selected{% endif %}>{{ g }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('gender') %}
+                                    <div class="invalid-feedback">{{ errors['gender'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="blood_group" class="form-label fw-semibold">Blood Group</label>
+                                <select id="blood_group" name="blood_group"
+                                        class="form-select {% if errors.get('blood_group') %}is-invalid{% endif %}">
+                                    <option value="">Optional...</option>
+                                    {% for bg in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] %}
+                                        <option value="{{ bg }}" {% if form_data.get('blood_group') == bg %}selected{% endif %}>{{ bg }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('blood_group') %}
+                                    <div class="invalid-feedback">{{ errors['blood_group'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="primary_hospital_id" class="form-label fw-semibold">Primary Hospital</label>
+                                <select id="primary_hospital_id" name="primary_hospital_id"
+                                        class="form-select {% if errors.get('primary_hospital_id') %}is-invalid{% endif %}">
+                                    <option value="">Select hospital (optional)...</option>
+                                    {% for h in hospitals %}
+                                        <option value="{{ h.id }}"
+                                            {% if form_data.get('primary_hospital_id')|string == h.id|string %}selected{% endif %}>
+                                            {{ h.name }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('primary_hospital_id') %}
+                                    <div class="invalid-feedback">{{ errors['primary_hospital_id'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="address" class="form-label fw-semibold">Address</label>
+                                <input type="text" id="address" name="address" class="form-control"
+                                       value="{{ form_data.get('address', '') }}">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="emergency_contact" class="form-label fw-semibold">Emergency Contact</label>
+                                <input type="text" id="emergency_contact" name="emergency_contact" class="form-control"
+                                       value="{{ form_data.get('emergency_contact', '') }}" placeholder="Name &amp; Phone">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="password" class="form-label fw-semibold">Password <span class="text-danger">*</span></label>
+                                <input type="password" id="password" name="password"
+                                       class="form-control {% if errors.get('password') %}is-invalid{% endif %}"
+                                       minlength="8" required>
+                                <div class="form-text">Minimum 8 characters.</div>
+                                {% if errors.get('password') %}
+                                    <div class="invalid-feedback">{{ errors['password'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="confirm_password" class="form-label fw-semibold">Confirm Password <span class="text-danger">*</span></label>
+                                <input type="password" id="confirm_password" name="confirm_password"
+                                       class="form-control {% if errors.get('confirm_password') %}is-invalid{% endif %}"
+                                       minlength="8" required>
+                                {% if errors.get('confirm_password') %}
+                                    <div class="invalid-feedback">{{ errors['confirm_password'] }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-4 pt-2 border-top">
+                            <span class="small text-muted">
+                                Already registered? <a href="{{ url_for('auth.login') }}">Sign in here</a>
+                            </span>
+                            <button type="submit" class="btn btn-primary bg-primary-clinical border-0 px-4">
+                                <i class="bi bi-check2-circle me-1"></i>Create Patient Account
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

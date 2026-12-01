@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}Hospital Appointments & Reminders - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h1 class="h3 fw-bold mb-1">Hospital Appointment &amp; Reminder Management</h1>
+            <p class="text-muted small mb-0">
+                Create, reschedule, and cancel consultations. Automated 24-hour WhatsApp reminders are scheduled for active appointments.
+            </p>
+        </div>
+        <form method="post" action="{{ url_for('staff.dispatch_reminders') }}">
+            <button type="submit" class="btn btn-success">
+                <i class="bi bi-whatsapp me-1"></i>Dispatch Due 24h Reminders
+            </button>
+        </form>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <!-- Create Appointment Form -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-primary-clinical text-white fw-semibold">
+                    <i class="bi bi-calendar-plus me-2"></i>Schedule New Appointment
+                </div>
+                <div class="card-body">
+                    <form method="post" action="{{ url_for('staff.schedule_appointment') }}">
+                        <input type="hidden" name="next" value="{{ url_for('staff.appointments') }}">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Patient <span class="text-danger">*</span></label>
+                            <select name="patient_id" class="form-select form-select-sm" required>
+                                <option value="">Select patient...</option>
+                                {% for p in patients %}
+                                    <option value="{{ p.id }}">{{ p.full_name }} ({{ p.patient_code }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Doctor Name <span class="text-danger">*</span></label>
+                            <input type="text" name="doctor_name" class="form-control form-control-sm"
+                                   placeholder="e.g., Dr. Evelyn Carter" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Department <span class="text-danger">*</span></label>
+                            <input type="text" name="department" class="form-control form-control-sm"
+                                   placeholder="e.g., Cardiology" required>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Date <span class="text-danger">*</span></label>
+                                <input type="date" name="appointment_day" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Time <span class="text-danger">*</span></label>
+                                <input type="time" name="appointment_time" class="form-control form-control-sm" required>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Consultation Reason</label>
+                            <input type="text" name="reason" class="form-control form-control-sm"
+                                   placeholder="Follow-up consultation">
+                        </div>
+                        <button type="submit" class="btn btn-primary bg-primary-clinical border-0 btn-sm w-100">
+                            Create Appointment
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Appointment List -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-semibold"><i class="bi bi-calendar-event me-2 text-primary-clinical"></i>Appointments ({{ appointments | length }})</span>
+                    <div class="btn-group btn-group-sm">
+                        <a href="{{ url_for('staff.appointments', status='all') }}"
+                           class="btn {% if status_filter == 'all' %}btn-dark{% else %}btn-outline-secondary{% endif %}">All</a>
+                        {% for st in statuses %}
+                            <a href="{{ url_for('staff.appointments', status=st) }}"
+                               class="btn {% if status_filter == st %}btn-dark{% else %}btn-outline-secondary{% endif %}">{{ st }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Code</th>
+                                <th>Patient</th>
+                                <th>Doctor</th>
+                                <th>Department</th>
+                                <th>Date &amp; Time</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in appointments %}
+                                <tr>
+                                    <td><code>{{ a.appointment_code or a.id }}</code></td>
+                                    <td>{{ a.patient_name }}<br><span class="text-muted">{{ a.patient_code }}</span></td>
+                                    <td>{{ a.doctor_name }}</td>
+                                    <td>{{ a.department }}</td>
+                                    <td>{{ a.appointment_date.strftime('%Y-%m-%d %H:%M') if a.appointment_date else '-' }}</td>
+                                    <td>
+                                        <span class="badge {% if a.status == 'Cancelled' %}bg-danger{% elif a.status == 'Completed' %}bg-success{% elif a.status == 'Rescheduled' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
+                                            {{ a.status }}
+                                        </span>
+                                    </td>
+                                    <td class="text-nowrap">
+                                        <a href="{{ url_for('staff.edit_appointment', appointment_id=a.id) }}"
+                                           class="btn btn-outline-primary btn-sm py-0 px-2">Edit</a>
+                                        {% if a.status not in ('Cancelled', 'Completed') %}
+                                            <form method="post" action="{{ url_for('staff.cancel_appointment', appointment_id=a.id) }}"
+                                                  class="d-inline" onsubmit="return confirm('Cancel appointment {{ a.appointment_code }}?');">
+                                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Cancel</button>
+                                            </form>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted py-4">No appointments found.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reminder Logs & Delivery Status -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold">
+            <i class="bi bi-bell me-2 text-primary-clinical"></i>WhatsApp Reminder Logs &amp; Delivery Status
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Appointment</th>
+                        <th>Patient</th>
+                        <th>Reminder Type</th>
+                        <th>Scheduled For</th>
+                        <th>Delivery Status</th>
+                        <th>Sent At</th>
+                        <th>Detail</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reminders %}
+                        <tr>
+                            <td><code>{{ r.appointment_code }}</code> ({{ r.doctor_name }})</td>
+                            <td>{{ r.patient_name }} ({{ r.patient_code }})</td>
+                            <td>{{ r.reminder_type }}</td>
+                            <td>{{ r.scheduled_for.strftime('%Y-%m-%d %H:%M') if r.scheduled_for else '-' }}</td>
+                            <td>
+                                <span class="badge {% if r.delivery_status == 'Sent' %}bg-success{% elif r.delivery_status == 'Failed' %}bg-danger{% elif r.delivery_status == 'Skipped' %}bg-secondary{% elif r.delivery_status == 'DryRun' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">
+                                    {{ r.delivery_status }}
+                                </span>
+                            </td>
+                            <td>{{ r.sent_at.strftime('%Y-%m-%d %H:%M') if r.sent_at else '-' }}</td>
+                            <td class="text-muted">{{ r.error_detail or '-' }}</td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-3">No appointment reminders logged yet.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

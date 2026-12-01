@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+
+{% block title %}{{ report.report_code }} - {{ report.report_title }} - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4 gap-3">
+        <div>
+            {% if session.get('role') == 'patient' %}
+                <a href="{{ url_for('patient.reports') }}" class="btn btn-sm btn-outline-secondary mb-2">
+                    <i class="bi bi-arrow-left me-1"></i>Back to My Reports
+                </a>
+            {% else %}
+                <a href="{{ url_for('reports.patient_history', patient_id=report.patient_id) }}" class="btn btn-sm btn-outline-secondary mb-2">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Patient History
+                </a>
+            {% endif %}
+            <h1 class="h3 fw-bold mb-1">{{ report.report_title }}</h1>
+            <p class="text-muted small mb-0">
+                Report ID: <code>{{ report.report_code }}</code> &middot;
+                Status:
+                <span class="badge {% if report.processing_status == 'Completed' %}bg-success{% elif report.processing_status == 'Failed' %}bg-danger{% else %}bg-secondary{% endif %}">
+                    {{ report.processing_status }}
+                </span>
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if session.get('role') == 'patient' and report.processing_status == 'Completed' %}
+                <a href="{{ url_for('qa.chat', report_id=report.id) }}" class="btn btn-primary bg-primary-clinical border-0">
+                    <i class="bi bi-chat-dots me-1"></i>Ask AI About Report
+                </a>
+            {% endif %}
+            {% if report.processing_status == 'Completed' %}
+                <a href="{{ url_for('reports.summary', report_id=report.id) }}" class="btn btn-success">
+                    <i class="bi bi-stars me-1"></i>Full Summary Page
+                </a>
+            {% endif %}
+            {% if session.get('role') in ('hospital_staff', 'hospital_admin') %}
+                <a href="{{ url_for('reports.edit', report_id=report.id) }}" class="btn btn-outline-dark">
+                    <i class="bi bi-pencil-square me-1"></i>Edit Metadata
+                </a>
+                <form method="post" action="{{ url_for('reports.send_whatsapp', report_id=report.id) }}" class="d-inline">
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-whatsapp me-1"></i>Send via WhatsApp
+                    </button>
+                </form>
+            {% endif %}
+            <form method="post" action="{{ url_for('reports.process', report_id=report.id) }}" class="d-inline">
+                <button type="submit" class="btn btn-outline-primary">
+                    <i class="bi bi-cpu me-1"></i>Reprocess
+                </button>
+            </form>
+            <a href="{{ url_for('reports.download', report_id=report.id) }}" class="btn btn-outline-dark">
+                <i class="bi bi-download me-1"></i>Download
+            </a>
+            {% if session.get('role') == 'patient' and report.document_source == 'External' %}
+                <form method="post" action="{{ url_for('patient.delete_external_report', report_id=report.id) }}"
+                      class="d-inline" onsubmit="return confirm('Delete external document {{ report.report_code }}?');">
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-1"></i>Delete External
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Report Detail Tabs -->
+    <ul class="nav nav-tabs mb-4" id="reportDetailTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="tab-overview" data-bs-toggle="tab" data-bs-target="#pane-overview" type="button" role="tab">
+                Summary &amp; Metadata
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-entities" data-bs-toggle="tab" data-bs-target="#pane-entities" type="button" role="tab">
+                Extracted Medical Information
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-document" data-bs-toggle="tab" data-bs-target="#pane-document" type="button" role="tab">
+                Original Document &amp; Extracted Text
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- Tab 1: Metadata + AI-Generated Summary -->
+        <div class="tab-pane fade show active" id="pane-overview" role="tabpanel">
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white fw-semibold">Report Metadata</div>
+                        <div class="card-body">
+                            <dl class="row mb-0 small">
+                                <dt class="col-sm-4 text-muted">Report Code</dt>
+                                <dd class="col-sm-8"><code>{{ report.report_code }}</code></dd>
+
+                                <dt class="col-sm-4 text-muted">Patient</dt>
+                                <dd class="col-sm-8">{{ report.patient_name }} (<code>{{ report.patient_code }}</code>)</dd>
+
+                                <dt class="col-sm-4 text-muted">Hospital / Origin</dt>
+                                <dd class="col-sm-8">{{ report.hospital_name or 'External Document' }}</dd>
+
+                                <dt class="col-sm-4 text-muted">Document Source</dt>
+                                <dd class="col-sm-8">
+                                    <span class="badge {% if report.document_source == 'External' %}bg-info text-dark{% else %}bg-primary-clinical{% endif %}">
+                                        {{ report.document_source }}
+                                    </span>
+                                </dd>
+
+                                <dt class="col-sm-4 text-muted">Report Type</dt>
+                                <dd class="col-sm-8">{{ report.report_type }}</dd>
+
+                                <dt class="col-sm-4 text-muted">Origin Detail</dt>
+                                <dd class="col-sm-8">{{ report.report_source }}</dd>
+
+                                <dt class="col-sm-4 text-muted">Detected Format</dt>
+                                <dd class="col-sm-8">{{ report.detected_doc_format or '-' }}</dd>
+
+                                <dt class="col-sm-4 text-muted">Extraction</dt>
+                                <dd class="col-sm-8">
+                                    {{ report.extraction_method or '-' }}
+                                    {% if report.ocr_applied %}<span class="badge bg-warning text-dark ms-1">OCR</span>{% endif %}
+                                </dd>
+
+                                <dt class="col-sm-4 text-muted">Pages / Size</dt>
+                                <dd class="col-sm-8">{{ report.page_count or '-' }} page(s) &middot; {{ (report.file_size_bytes / 1024) | round(1) }} KB</dd>
+
+                                <dt class="col-sm-4 text-muted">Upload Date</dt>
+                                <dd class="col-sm-8">{{ report.upload_date.strftime('%Y-%m-%d %H:%M') if report.upload_date else '-' }}</dd>
+
+                                <dt class="col-sm-4 text-muted">Notes</dt>
+                                <dd class="col-sm-8 mb-0">{{ report.notes or 'No notes provided' }}</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-7">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                            <span class="fw-semibold"><i class="bi bi-stars me-2 text-success"></i>AI-Generated Report Summary</span>
+                            {% if summary %}
+                                <span class="badge bg-light text-muted border">{{ summary.summarizer_engine }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="card-body">
+                            {% if summary %}
+                                <div class="alert alert-info border-0 small py-2 mb-3">
+                                    <i class="bi bi-info-circle me-1"></i>{{ summary.disclaimer }}
+                                </div>
+                                <p class="small mb-3">{{ summary.patient_friendly_overview }}</p>
+
+                                <h3 class="h6 fw-bold">Main Findings</h3>
+                                <ul class="small mb-3">
+                                    {% for item in summary.main_findings[:5] %}
+                                        <li>{{ item }}</li>
+                                    {% else %}
+                                        <li class="text-muted">No main findings extracted.</li>
+                                    {% endfor %}
+                                </ul>
+
+                                <h3 class="h6 fw-bold">Questions to Discuss with Your Doctor</h3>
+                                <ol class="small mb-0">
+                                    {% for q in summary.suggested_questions[:3] %}
+                                        <li>{{ q }}</li>
+                                    {% endfor %}
+                                </ol>
+                            {% elif report.processing_status == 'Failed' %}
+                                <div class="alert alert-danger small mb-0">
+                                    <strong>Processing Failed:</strong> {{ report.processing_error or 'Unable to extract text.' }}
+                                </div>
+                            {% else %}
+                                <p class="text-muted small mb-0">Summary is not generated yet. Click Reprocess above to analyze this document.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 2: Extracted Medical Information (Test Values & NER Entities) -->
+        <div class="tab-pane fade" id="pane-entities" role="tabpanel">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-semibold">Extracted Lab Values &amp; Reference Range Comparison</div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Medical Test</th>
+                                <th>Value</th>
+                                <th>Unit</th>
+                                <th>Report Reference Range</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% if summary and summary.important_test_values %}
+                                {% for tv in summary.important_test_values %}
+                                    <tr>
+                                        <td class="fw-semibold">{{ tv.test_name }}</td>
+                                        <td><code>{{ tv.value }}</code></td>
+                                        <td>{{ tv.unit or '-' }}</td>
+                                        <td>{{ tv.reference_range or 'Not provided in report' }}</td>
+                                        <td>
+                                            {% if tv.range_status == 'Within reference range' %}
+                                                <span class="badge bg-success">Within reference range</span>
+                                            {% elif tv.range_status == 'Below reference range' %}
+                                                <span class="badge bg-warning text-dark">Below reference range</span>
+                                            {% elif tv.range_status == 'Above reference range' %}
+                                                <span class="badge bg-danger">Above reference range</span>
+                                            {% else %}
+                                                <span class="badge bg-secondary">Not available</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-3">No structured laboratory measurements extracted.</td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-semibold">Medical Entities (NER)</div>
+                <div class="card-body">
+                    <div class="row g-3 small">
+                        {% for entity_type, items in grouped_entities.items() %}
+                            <div class="col-md-6 col-lg-3">
+                                <div class="border rounded p-3 h-100 bg-light">
+                                    <div class="fw-bold text-uppercase text-muted mb-2" style="font-size: 0.75rem;">
+                                        {{ entity_type }} ({{ items | length }})
+                                    </div>
+                                    {% if items %}
+                                        <ul class="list-unstyled mb-0">
+                                            {% for ent in items[:8] %}
+                                                <li class="mb-1">
+                                                    <span class="badge bg-white text-dark border text-wrap text-start">{{ ent.entity_text }}</span>
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
+                                        <span class="text-muted">None detected</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 3: Document Preview & Extracted Text -->
+        <div class="tab-pane fade" id="pane-document" role="tabpanel">
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white fw-semibold">Original Document Preview</div>
+                        <div class="card-body text-center">
+                            {% if is_image %}
+                                <img src="{{ url_for('reports.download', report_id=report.id, inline=1) }}"
+                                     alt="{{ report.report_title }}" class="img-fluid rounded border" style="max-height: 480px;">
+                            {% elif is_pdf %}
+                                <iframe src="{{ url_for('reports.download', report_id=report.id, inline=1) }}"
+                                        class="w-100 border rounded" style="height: 480px;" title="{{ report.report_title }}"></iframe>
+                            {% else %}
+                                <p class="text-muted small my-4">Preview unavailable. Use Download above to inspect the file.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                            <span class="fw-semibold">Extracted Document Text</span>
+                            {% if report.extracted_text %}
+                                <a href="{{ url_for('reports.extracted_text', report_id=report.id) }}" target="_blank"
+                                   class="btn btn-sm btn-outline-secondary py-0 px-2">Open Raw Text</a>
+                            {% endif %}
+                        </div>
+                        <div class="card-body">
+                            {% if report.processing_status == 'Completed' and report.extracted_text %}
+                                <pre class="bg-light p-3 rounded border small mb-0" style="white-space: pre-wrap; max-height: 480px; overflow-y: auto;">{{ report.extracted_text }}</pre>
+                            {% elif report.processing_status == 'Failed' %}
+                                <div class="alert alert-danger small mb-0">
+                                    <strong>Processing Failed:</strong> {{ report.processing_error or 'Unable to extract text.' }}
+                                </div>
+                            {% else %}
+                                <p class="text-muted small mb-0">Document text extraction has not completed yet.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

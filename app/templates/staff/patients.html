@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Management & Search - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h1 class="h3 fw-bold mb-1">Patient Management &amp; Search</h1>
+            <p class="text-muted small mb-0">
+                Search patients by Patient ID, Patient Code (e.g., <code>PAT-1001</code>), Name, Email, or Phone.
+            </p>
+        </div>
+        <a href="{{ url_for('reports.upload') }}" class="btn btn-primary bg-primary-clinical border-0 btn-sm">
+            <i class="bi bi-cloud-upload me-1"></i>Upload Medical Report
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" action="{{ url_for('staff.patients') }}" class="row g-2 align-items-center">
+                <div class="col-md-6">
+                    <input type="text" name="q" class="form-control" value="{{ query }}"
+                           placeholder="Enter Patient ID, PAT-XXXX, name, email, or phone...">
+                </div>
+                <div class="col-md-3">
+                    <select name="scope" class="form-select">
+                        <option value="all" {% if scope == 'all' %}selected{% endif %}>All Registered Patients</option>
+                        <option value="hospital" {% if scope == 'hospital' %}selected{% endif %}>Primary Hospital Only</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-dark flex-grow-1">
+                        <i class="bi bi-search me-1"></i>Search
+                    </button>
+                    {% if query %}
+                        <a href="{{ url_for('staff.patients') }}" class="btn btn-outline-secondary">Reset</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+            <span>Matching Patients ({{ patients | length }})</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Patient Code</th>
+                        <th>Full Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>DOB / Gender</th>
+                        <th>Primary Hospital</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in patients %}
+                        <tr>
+                            <td>{{ p.id }}</td>
+                            <td><code>{{ p.patient_code }}</code></td>
+                            <td class="fw-semibold">{{ p.full_name }}</td>
+                            <td>{{ p.email }}</td>
+                            <td>{{ p.phone or '-' }}</td>
+                            <td>{{ p.date_of_birth or '-' }} &middot; {{ p.gender or '-' }}</td>
+                            <td>{{ p.hospital_name or 'Unassigned' }}</td>
+                            <td class="text-nowrap">
+                                <a href="{{ url_for('staff.patient_detail', patient_id=p.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Manage</a>
+                                <a href="{{ url_for('reports.patient_history', patient_id=p.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Reports</a>
+                                <a href="{{ url_for('reports.upload', patient_id=p.id) }}" class="btn btn-primary bg-primary-clinical border-0 btn-sm py-0 px-2">Upload</a>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">No patients matched your search criteria.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

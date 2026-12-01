@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{% block title %}{{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="hero-section py-5 text-white">
+    <div class="container py-4">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-8">
+                <span class="badge bg-light text-primary-clinical mb-3 px-3 py-2 fw-semibold">
+                    {{ phase }}
+                </span>
+                <h1 class="display-5 fw-bold mb-3">{{ app_name }}</h1>
+                <p class="lead mb-4 opacity-90">
+                    A modular web platform designed to streamline hospital and clinical document workflows,
+                    structured data storage, and healthcare record accessibility.
+                </p>
+                <div class="d-flex flex-wrap gap-3">
+                    {% if session.get('user_id') %}
+                        <a href="{{ url_for('auth.account_redirect') }}" class="btn btn-light text-primary-clinical fw-semibold px-4">
+                            <i class="bi bi-speedometer2 me-2"></i>Go to My Dashboard
+                        </a>
+                    {% else %}
+                        <a href="{{ url_for('auth.login') }}" class="btn btn-light text-primary-clinical fw-semibold px-4">
+                            <i class="bi bi-person-badge me-2"></i>Patient Login
+                        </a>
+                        <a href="{{ url_for('auth.register') }}" class="btn btn-outline-light px-4">
+                            <i class="bi bi-person-plus me-2"></i>Patient Register
+                        </a>
+                        <a href="{{ url_for('auth.admin_login') }}" class="btn btn-outline-light px-4">
+                            <i class="bi bi-shield-lock me-2"></i>Admin / Staff Portal
+                        </a>
+                    {% endif %}
+                    <button id="checkHealthBtn" type="button" class="btn btn-outline-light px-3">
+                        <i class="bi bi-heart-pulse me-2"></i>Verify System Health
+                    </button>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-lg text-dark status-card">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h2 class="h6 text-uppercase text-muted fw-bold mb-0">Live System Status</h2>
+                            <span id="healthBadge" class="badge bg-secondary">Checking...</span>
+                        </div>
+                        <ul class="list-unstyled mb-0 small">
+                            <li class="d-flex justify-content-between py-2 border-bottom">
+                                <span class="text-muted">Flask Application</span>
+                                <span id="appStatus" class="fw-semibold">Checking...</span>
+                            </li>
+                            <li class="d-flex justify-content-between py-2 border-bottom">
+                                <span class="text-muted">MySQL Database</span>
+                                <span id="dbStatus" class="fw-semibold">Checking...</span>
+                            </li>
+                            <li class="d-flex justify-content-between py-2">
+                                <span class="text-muted">Environment</span>
+                                <span id="envStatus" class="fw-semibold">Checking...</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="text-center mb-5">
+            <h2 class="h3 fw-bold">Phase 1 Architecture Overview</h2>
+            <p class="text-muted mb-0">Core modular foundation built with Flask Application Factory, MySQL, and Bootstrap 5.</p>
+        </div>
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm feature-card">
+                    <div class="card-body p-4">
+                        <div class="icon-box bg-primary-subtle text-primary-clinical mb-3">
+                            <i class="bi bi-diagram-3 fs-4"></i>
+                        </div>
+                        <h3 class="h5 fw-semibold">Modular Application Factory</h3>
+                        <p class="text-muted small mb-0">
+                            Organized into blueprints, models, services, utilities, and templates for clean separation of concerns
+                            and future scalability.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm feature-card">
+                    <div class="card-body p-4">
+                        <div class="icon-box bg-success-subtle text-success mb-3">
+                            <i class="bi bi-database-check fs-4"></i>
+                        </div>
+                        <h3 class="h5 fw-semibold">MySQL Connectivity</h3>
+                        <p class="text-muted small mb-0">
+                            Configured using environment variables with request-scoped connection management and live health
+                            diagnostics.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm feature-card">
+                    <div class="card-body p-4">
+                        <div class="icon-box bg-info-subtle text-info-emphasis mb-3">
+                            <i class="bi bi-shield-lock fs-4"></i>
+                        </div>
+                        <h3 class="h5 fw-semibold">Secure Configuration</h3>
+                        <p class="text-muted small mb-0">
+                            Sensitive credentials and Flask secret keys are externalized via <code>.env</code> and excluded from
+                            version control.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

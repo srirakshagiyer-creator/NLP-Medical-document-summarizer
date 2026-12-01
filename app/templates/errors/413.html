@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}File Too Large (413) - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 text-center">
+            <div class="card border-0 shadow-sm p-4">
+                <div class="card-body">
+                    <h1 class="display-4 fw-bold text-warning">413</h1>
+                    <h2 class="h5 fw-semibold mb-2">Uploaded File Too Large</h2>
+                    <p class="text-muted small mb-4">
+                        The uploaded document exceeds the maximum allowed file size limit. Please upload a smaller PDF or medical image.
+                    </p>
+                    <a href="javascript:history.back()" class="btn btn-primary bg-primary-clinical border-0">
+                        Go Back
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

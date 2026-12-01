@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}Medical Summary - {{ report.report_code }} - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <a href="{{ url_for('reports.detail', report_id=report.id) }}" class="btn btn-sm btn-outline-secondary mb-2">
+                <i class="bi bi-arrow-left me-1"></i>Back to Report Detail
+            </a>
+            <h1 class="h3 fw-bold mb-1">Medical Report Summary: {{ report.report_title }}</h1>
+            <p class="text-muted small mb-0">
+                Report Code: <code>{{ report.report_code }}</code> &middot;
+                Type: <strong>{{ report.report_type }}</strong> &middot;
+                Source: <span class="badge {% if report.document_source == 'External' %}bg-info text-dark{% else %}bg-primary-clinical{% endif %}">{{ report.document_source }}</span>
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if session.get('role') == 'patient' and report.processing_status == 'Completed' %}
+                <a href="{{ url_for('qa.chat', report_id=report.id) }}" class="btn btn-primary bg-primary-clinical border-0">
+                    <i class="bi bi-chat-dots me-1"></i>Ask Questions About This Report
+                </a>
+            {% endif %}
+            {% if report.processing_status == 'Completed' %}
+                <form method="post" action="{{ url_for('reports.summarize', report_id=report.id) }}" class="d-inline">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Refresh Summary
+                    </button>
+                </form>
+            {% endif %}
+            <a href="{{ url_for('reports.download', report_id=report.id) }}" class="btn btn-outline-dark">
+                <i class="bi bi-download me-1"></i>Download Original
+            </a>
+        </div>
+    </div>
+
+    {% if not summary %}
+        <div class="alert alert-warning shadow-sm">
+            <h2 class="h6 fw-bold mb-1">Summary Not Available Yet</h2>
+            <p class="small mb-2">
+                Document text extraction status is currently <strong>{{ report.processing_status }}</strong>.
+                {% if report.processing_error %}
+                    ({{ report.processing_error }})
+                {% endif %}
+            </p>
+            <form method="post" action="{{ url_for('reports.process', report_id=report.id) }}">
+                <button type="submit" class="btn btn-sm btn-dark">Run Document Processing &amp; Summary</button>
+            </form>
+        </div>
+    {% else %}
+        <!-- Safety Disclaimer -->
+        <div class="alert alert-info border-0 shadow-sm small mb-4">
+            <i class="bi bi-info-circle-fill me-2"></i>
+            <strong>Important Notice:</strong> {{ summary.disclaimer }}
+        </div>
+
+        {% if summary.is_incomplete_report %}
+            <div class="alert alert-warning border-0 shadow-sm small mb-4">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>Incomplete or Unclear Document:</strong> Some expected clinical details or reference ranges were not detected in the extracted text. No missing values or ranges were invented.
+            </div>
+        {% endif %}
+
+        <!-- 1. Report Type & Patient-Friendly Overview -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-semibold"><i class="bi bi-file-earmark-medical me-2 text-primary-clinical"></i>Overview ({{ summary.report_type }})</span>
+                <span class="badge bg-light text-muted border">{{ summary.summarizer_engine }}</span>
+            </div>
+            <div class="card-body">
+                <p class="mb-0">{{ summary.patient_friendly_overview }}</p>
+            </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <!-- 2. Main Findings -->
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-semibold">
+                        <i class="bi bi-list-check me-2 text-primary-clinical"></i>Main Findings
+                    </div>
+                    <div class="card-body">
+                        <ul class="mb-0 small">
+                            {% for item in summary.main_findings %}
+                                <li class="mb-2">{{ item }}</li>
+                            {% else %}
+                                <li class="text-muted">No main findings were extracted.</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Important Observations -->
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-semibold">
+                        <i class="bi bi-clipboard2-pulse me-2 text-primary-clinical"></i>Important Observations
+                    </div>
+                    <div class="card-body">
+                        <ul class="mb-0 small">
+                            {% for obs in summary.important_observations %}
+                                <li class="mb-2">{{ obs }}</li>
+                            {% else %}
+                                <li class="text-muted">No separate clinical observation statements were detected in the report text.</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Important Test Values & Reference Range Comparison -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-activity me-2 text-primary-clinical"></i>Important Test Values &amp; Reference Range Comparison
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Medical Test</th>
+                            <th>Result Value</th>
+                            <th>Unit</th>
+                            <th>Report Reference Range</th>
+                            <th>Comparison Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tv in summary.important_test_values %}
+                            <tr>
+                                <td class="fw-semibold">{{ tv.test_name }}</td>
+                                <td><code>{{ tv.value }}</code></td>
+                                <td>{{ tv.unit or '-' }}</td>
+                                <td>{{ tv.reference_range or 'Not provided in report' }}</td>
+                                <td>
+                                    {% if tv.range_status == 'Within reference range' %}
+                                        <span class="badge bg-success">Within reference range</span>
+                                    {% elif tv.range_status == 'Below reference range' %}
+                                        <span class="badge bg-warning text-dark">Below reference range</span>
+                                    {% elif tv.range_status == 'Above reference range' %}
+                                        <span class="badge bg-danger">Above reference range</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">Not available (no range in report)</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-3">
+                                    No structured laboratory test values were found in this document.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <!-- 4. Medical Terms Explained in Simple Language -->
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-semibold">
+                        <i class="bi bi-book me-2 text-primary-clinical"></i>Medical Terms Explained Simply
+                    </div>
+                    <div class="card-body">
+                        {% if summary.medical_terms_explained %}
+                            <dl class="mb-0 small">
+                                {% for term in summary.medical_terms_explained %}
+                                    <dt class="text-primary-clinical">{{ term.term }}</dt>
+                                    <dd class="text-muted mb-2">{{ term.simple_explanation }}</dd>
+                                {% endfor %}
+                            </dl>
+                        {% else %}
+                            <p class="text-muted small mb-0">No specialized medical terminology from the glossary appeared in this document.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. Suggested Questions to Discuss with a Doctor -->
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-semibold">
+                        <i class="bi bi-chat-left-text me-2 text-primary-clinical"></i>Suggested Questions to Discuss with Your Doctor
+                    </div>
+                    <div class="card-body">
+                        <ol class="mb-0 small">
+                            {% for q in summary.suggested_questions %}
+                                <li class="mb-2">{{ q }}</li>
+                            {% else %}
+                                <li class="text-muted">Discuss these report findings with your physician at your next visit.</li>
+                            {% endfor %}
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Extracted Medical Entities (NER) -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-tags me-2 text-primary-clinical"></i>Extracted Medical Entities (NER)
+            </div>
+            <div class="card-body">
+                <div class="row g-3 small">
+                    {% for entity_type, items in grouped_entities.items() %}
+                        <div class="col-md-6 col-lg-3">
+                            <div class="border rounded p-3 h-100 bg-light">
+                                <div class="fw-bold text-uppercase text-muted mb-2" style="font-size: 0.75rem;">
+                                    {{ entity_type }} ({{ items | length }})
+                                </div>
+                                {% if items %}
+                                    <ul class="list-unstyled mb-0">
+                                        {% for ent in items[:8] %}
+                                            <li class="mb-1">
+                                                <span class="badge bg-white text-dark border text-wrap text-start">{{ ent.entity_text }}</span>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% else %}
+                                    <span class="text-muted">None detected</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

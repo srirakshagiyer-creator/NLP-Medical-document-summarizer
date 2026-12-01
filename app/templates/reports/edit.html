@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Report Metadata - {{ report.report_code }} - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-dark text-white py-3 px-4">
+                    <h1 class="h5 mb-0">
+                        <i class="bi bi-pencil-square me-2"></i>Update Report Metadata ({{ report.report_code }})
+                    </h1>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted small mb-4">
+                        Patient: <strong>{{ report.patient_name }}</strong> (<code>{{ report.patient_code }}</code>)
+                    </p>
+                    {% if errors.get('general') %}
+                        <div class="alert alert-danger small">{{ errors['general'] }}</div>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('reports.edit', report_id=report.id) }}" novalidate>
+                        <div class="mb-3">
+                            <label for="report_title" class="form-label fw-semibold">Report Title</label>
+                            <input type="text" id="report_title" name="report_title"
+                                   class="form-control {% if errors.get('report_title') %}is-invalid{% endif %}"
+                                   value="{{ form_data.get('report_title', '') }}" required>
+                            {% if errors.get('report_title') %}
+                                <div class="invalid-feedback">{{ errors['report_title'] }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label for="report_type" class="form-label fw-semibold">Report Type</label>
+                                <select id="report_type" name="report_type"
+                                        class="form-select {% if errors.get('report_type') %}is-invalid{% endif %}">
+                                    {% for rt in report_types %}
+                                        <option value="{{ rt }}" {% if form_data.get('report_type') == rt %}selected{% endif %}>{{ rt }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="report_source" class="form-label fw-semibold">Report Source</label>
+                                <select id="report_source" name="report_source"
+                                        class="form-select {% if errors.get('report_source') %}is-invalid{% endif %}">
+                                    {% for src in report_sources %}
+                                        <option value="{{ src }}" {% if form_data.get('report_source') == src %}selected{% endif %}>{{ src }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="processing_status" class="form-label fw-semibold">Processing Status</label>
+                                <select id="processing_status" name="processing_status"
+                                        class="form-select {% if errors.get('processing_status') %}is-invalid{% endif %}">
+                                    {% for st in processing_statuses %}
+                                        <option value="{{ st }}" {% if form_data.get('processing_status') == st %}selected{% endif %}>{{ st }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="notes" class="form-label fw-semibold">Notes</label>
+                            <textarea id="notes" name="notes" rows="3" class="form-control">{{ form_data.get('notes', '') }}</textarea>
+                        </div>
+
+                        <div class="d-flex justify-content-between pt-3 border-top">
+                            <a href="{{ url_for('reports.detail', report_id=report.id) }}" class="btn btn-outline-secondary">Cancel</a>
+                            <button type="submit" class="btn btn-dark px-4">Save Metadata Changes</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

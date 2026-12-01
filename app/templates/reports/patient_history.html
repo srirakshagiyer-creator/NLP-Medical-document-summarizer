@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Report History - {{ patient.full_name }} - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <a href="{{ url_for('staff.patients') }}" class="btn btn-sm btn-outline-secondary mb-2">
+                <i class="bi bi-arrow-left me-1"></i>Back to Patients
+            </a>
+            <h1 class="h3 fw-bold mb-1">Report History: {{ patient.full_name }}</h1>
+            <p class="text-muted small mb-0">
+                Patient Code: <code>{{ patient.patient_code }}</code> &middot; Email: {{ patient.email }}
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('staff.patient_detail', patient_id=patient.id) }}" class="btn btn-outline-dark btn-sm">
+                Manage Patient
+            </a>
+            <a href="{{ url_for('reports.upload', patient_id=patient.id) }}" class="btn btn-primary bg-primary-clinical border-0 btn-sm">
+                <i class="bi bi-cloud-upload me-1"></i>Upload Report for Patient
+            </a>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold">
+            Medical Reports ({{ reports | length }})
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Report ID</th>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Source</th>
+                        <th>Status</th>
+                        <th>Uploaded By</th>
+                        <th>Upload Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reports %}
+                        <tr>
+                            <td><code>{{ r.report_code }}</code></td>
+                            <td class="fw-semibold">{{ r.report_title }}</td>
+                            <td>{{ r.report_type }}</td>
+                            <td>{{ r.report_source }}</td>
+                            <td><span class="badge bg-secondary">{{ r.processing_status }}</span></td>
+                            <td>{{ r.uploaded_by_name or '-' }}</td>
+                            <td>{{ r.upload_date.strftime('%Y-%m-%d %H:%M') if r.upload_date else '-' }}</td>
+                            <td class="text-nowrap">
+                                <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                                {% if r.processing_status == 'Completed' %}
+                                    <a href="{{ url_for('reports.summary', report_id=r.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">Summary</a>
+                                {% endif %}
+                                <a href="{{ url_for('reports.edit', report_id=r.id) }}" class="btn btn-outline-secondary btn-sm py-0 px-2">Edit</a>
+                                <a href="{{ url_for('reports.download', report_id=r.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Download</a>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">
+                                No medical reports recorded for this patient at your hospital yet.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

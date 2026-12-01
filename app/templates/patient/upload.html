@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Upload External Medical Document - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="mb-3">
+                <a href="{{ url_for('patient.dashboard') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+                </a>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-primary-clinical text-white py-3 px-4">
+                    <h1 class="h4 mb-0"><i class="bi bi-file-earmark-arrow-up me-2"></i>Upload External Medical Document</h1>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted small mb-4">
+                        Upload reports from external laboratories, other hospitals, prescriptions, or scanned medical documents
+                        (PDF, PNG, JPG, JPEG, WEBP, TIFF, BMP up to <strong>10 MB</strong>). Every uploaded file is securely associated
+                        with your account (<code>{{ patient.patient_code }}</code>) and automatically processed.
+                    </p>
+
+                    <div id="uploadClientError" class="alert alert-danger small d-none" role="alert"></div>
+
+                    <form id="externalUploadForm" method="post" action="{{ url_for('patient.upload_external') }}"
+                          enctype="multipart/form-data" novalidate>
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label for="report_title" class="form-label fw-semibold">Document Title <span class="text-danger">*</span></label>
+                                <input type="text" id="report_title" name="report_title"
+                                       class="form-control {% if errors.get('report_title') %}is-invalid{% endif %}"
+                                       value="{{ form_data.get('report_title', '') }}"
+                                       placeholder="e.g., External Lipid Panel / Prescription" required>
+                                {% if errors.get('report_title') %}
+                                    <div class="invalid-feedback">{{ errors['report_title'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="report_type" class="form-label fw-semibold">Document Type <span class="text-danger">*</span></label>
+                                <select id="report_type" name="report_type"
+                                        class="form-select {% if errors.get('report_type') %}is-invalid{% endif %}" required>
+                                    <option value="">Select type...</option>
+                                    {% for rt in report_types %}
+                                        <option value="{{ rt }}" {% if form_data.get('report_type') == rt %}selected{% endif %}>{{ rt }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('report_type') %}
+                                    <div class="invalid-feedback">{{ errors['report_type'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="report_source" class="form-label fw-semibold">External Source <span class="text-danger">*</span></label>
+                                <select id="report_source" name="report_source"
+                                        class="form-select {% if errors.get('report_source') %}is-invalid{% endif %}" required>
+                                    {% for src in report_sources %}
+                                        <option value="{{ src }}" {% if form_data.get('report_source') == src %}selected{% endif %}>{{ src }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('report_source') %}
+                                    <div class="invalid-feedback">{{ errors['report_source'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="report_file" class="form-label fw-semibold">PDF or Scanned Image <span class="text-danger">*</span></label>
+                                <input type="file" id="report_file" name="report_file"
+                                       class="form-control {% if errors.get('report_file') %}is-invalid{% endif %}"
+                                       accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp" required>
+                                {% if errors.get('report_file') %}
+                                    <div class="invalid-feedback">{{ errors['report_file'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-12">
+                                <label for="notes" class="form-label fw-semibold">Notes (Optional)</label>
+                                <textarea id="notes" name="notes" rows="3" class="form-control"
+                                          placeholder="Lab name, doctor name, or test date...">{{ form_data.get('notes', '') }}</textarea>
+                            </div>
+                        </div>
+
+                        <!-- Live Upload & Processing Progress Panel -->
+                        <div id="uploadProgressContainer" class="mt-4 p-3 rounded border bg-light d-none">
+                            <div class="d-flex justify-content-between align-items-center mb-2 small">
+                                <span id="uploadProgressStatus" class="fw-semibold text-primary-clinical">Preparing upload...</span>
+                            </div>
+                            <div class="progress mb-3" style="height: 20px;">
+                                <div id="uploadProgressBar"
+                                     class="progress-bar progress-bar-striped progress-bar-animated bg-primary-clinical"
+                                     role="progressbar" style="width: 10%;">10%</div>
+                            </div>
+                            <div class="row g-2 text-center">
+                                <div class="col-6 col-md-3">
+                                    <div id="stepUpload" class="progress-step">1. Upload File</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div id="stepExtract" class="progress-step">2. Text / OCR</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div id="stepSummarize" class="progress-step">3. NLP Summary</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div id="stepIndex" class="progress-step">4. Index for Q&amp;A</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mt-4 pt-3 border-top">
+                            <span class="small text-muted">
+                                Document Source: <span class="badge bg-info text-dark">External</span>
+                            </span>
+                            <button id="uploadSubmitBtn" type="submit" class="btn btn-primary bg-primary-clinical border-0 px-4">
+                                <i class="bi bi-cloud-upload me-1"></i>Upload &amp; Process Document
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

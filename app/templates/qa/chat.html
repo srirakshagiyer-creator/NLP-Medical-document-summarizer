@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block title %}Ask AI About My Reports - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <a href="{{ url_for('patient.dashboard') }}" class="btn btn-sm btn-outline-secondary mb-2">
+                <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+            </a>
+            <h1 class="h3 fw-bold mb-1"><i class="bi bi-chat-dots me-2 text-primary-clinical"></i>Report Q&amp;A Assistant (RAG)</h1>
+            <p class="text-muted small mb-0">
+                Select one of your processed medical reports and ask questions grounded strictly in your document content.
+            </p>
+        </div>
+    </div>
+
+    {% if not processed_reports %}
+        <div class="card border-0 shadow-sm p-4 text-center">
+            <div class="card-body">
+                <i class="bi bi-file-earmark-medical fs-1 text-muted d-block mb-2"></i>
+                <h2 class="h5 fw-semibold mb-2">No Processed Medical Reports Available</h2>
+                <p class="text-muted small mb-3">
+                    Upload an external document or wait for your hospital report to finish processing before asking questions.
+                </p>
+                <a href="{{ url_for('patient.upload_external') }}" class="btn btn-primary bg-primary-clinical border-0">
+                    Upload External Document
+                </a>
+            </div>
+        </div>
+    {% else %}
+        <div class="row g-4">
+            <!-- Left Sidebar: Report Selector & Conversation Sessions -->
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white fw-semibold">1. Select Medical Report</div>
+                    <div class="card-body">
+                        <form method="get" action="{{ url_for('qa.chat') }}">
+                            <select name="report_id" class="form-select form-select-sm mb-2" onchange="this.form.submit()">
+                                {% for r in processed_reports %}
+                                    <option value="{{ r.id }}" {% if selected_report and selected_report.id == r.id %}selected{% endif %}>
+                                        {{ r.report_title }} ({{ r.report_code }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <noscript><button type="submit" class="btn btn-sm btn-dark w-100">Load Report</button></noscript>
+                        </form>
+                        {% if selected_report %}
+                            <div class="small text-muted mt-2">
+                                <div><strong>Type:</strong> {{ selected_report.report_type }}</div>
+                                <div><strong>Source:</strong> {{ selected_report.document_source }}</div>
+                                <div><strong>Pages:</strong> {{ selected_report.page_count or 1 }}</div>
+                                <div class="mt-2 d-flex flex-wrap gap-2">
+                                    <a href="{{ url_for('reports.summary', report_id=selected_report.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">View Summary</a>
+                                    <a href="{{ url_for('reports.detail', report_id=selected_report.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Report Detail</a>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if selected_report %}
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                            <span class="fw-semibold">2. Sessions</span>
+                            <form method="post" action="{{ url_for('qa.new_session') }}">
+                                <input type="hidden" name="report_id" value="{{ selected_report.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2">
+                                    <i class="bi bi-plus-lg"></i> New Chat
+                                </button>
+                            </form>
+                        </div>
+                        <div class="list-group list-group-flush small">
+                            {% for s in sessions_list %}
+                                <a href="{{ url_for('qa.chat', report_id=selected_report.id, session_id=s.id) }}"
+                                   class="list-group-item list-group-item-action {% if active_session and active_session.id == s.id %}active{% endif %}">
+                                    <div class="fw-semibold text-truncate">{{ s.title }}</div>
+                                    <div class="opacity-75" style="font-size: 0.75rem;">
+                                        {{ s.updated_at.strftime('%Y-%m-%d %H:%M') if s.updated_at else '' }}
+                                    </div>
+                                </a>
+                            {% else %}
+                                <div class="list-group-item text-muted">
+                                    Ask your first question on the right to start a session.
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- Right Panel: Multi-Turn Conversation -->
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm h-100 d-flex flex-column">
+                    <div class="card-header bg-primary-clinical text-white d-flex justify-content-between align-items-center">
+                        <span class="fw-semibold text-truncate">
+                            {% if selected_report %}
+                                Asking about: {{ selected_report.report_title }} (<code>{{ selected_report.report_code }}</code>)
+                            {% else %}
+                                Report Conversation
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    <div class="card-body bg-light" id="chatHistory" style="min-height: 360px; max-height: 480px; overflow-y: auto;">
+                        {% if not messages %}
+                            <div id="qaEmptyState" class="text-center text-muted py-5 small">
+                                <i class="bi bi-shield-check fs-2 d-block mb-2 text-primary-clinical"></i>
+                                <p class="mb-2">
+                                    Answers are retrieved strictly from <strong>{{ selected_report.report_title }}</strong> using semantic search (ChromaDB).
+                                </p>
+                                <p class="mb-0">Click a suggested question below or type your own question.</p>
+                            </div>
+                        {% else %}
+                            {% for msg in messages %}
+                                <div class="mb-3 d-flex {% if msg.role == 'user' %}justify-content-end{% else %}justify-content-start{% endif %}">
+                                    <div class="p-3 shadow-sm small chat-bubble {% if msg.role == 'user' %}bg-primary-clinical text-white{% else %}bg-white border{% endif %}">
+                                        <div class="fw-bold mb-1" style="font-size: 0.75rem;">
+                                            {% if msg.role == 'user' %}You{% else %}MediDoc Assistant{% endif %}
+                                        </div>
+                                        <div style="white-space: pre-wrap;">{{ msg.message_text }}</div>
+                                        {% if msg.role == 'assistant' and msg.citations %}
+                                            <div class="mt-2 pt-2 border-top text-muted" style="font-size: 0.75rem;">
+                                                <strong>References:</strong>
+                                                {% for c in msg.citations %}
+                                                    <span class="badge bg-light text-dark border me-1">
+                                                        {{ c.report_code }} &middot; Page {{ c.page_number }}
+                                                    </span>
+                                                {% endfor %}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+
+                    {% if selected_report %}
+                        <div class="card-footer bg-white p-3">
+                            <!-- Loading Indicator & Error Alert -->
+                            <div id="qaLoadingIndicator" class="d-none small text-primary-clinical mb-2">
+                                <span class="spinner-border spinner-border-sm me-2"></span>Searching document chunks and generating grounded answer...
+                            </div>
+                            <div id="qaErrorAlert" class="alert alert-danger small py-2 d-none" role="alert"></div>
+
+                            <!-- Quick Sample Questions -->
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 quick-question-btn"
+                                        data-question="What are the main findings in this report?">Main findings?</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 quick-question-btn"
+                                        data-question="Are any test values outside the reference range?">Out-of-range values?</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 quick-question-btn"
+                                        data-question="What medications are listed in this report?">Medications listed?</button>
+                            </div>
+
+                            <form id="qaChatForm" method="post" action="{{ url_for('qa.ask') }}" class="d-flex gap-2">
+                                <input id="qaReportIdInput" type="hidden" name="report_id" value="{{ selected_report.id }}">
+                                <input id="qaSessionIdInput" type="hidden" name="session_id"
+                                       value="{{ active_session.id if active_session else '' }}">
+                                <input id="qaQuestionInput" type="text" name="question" class="form-control"
+                                       placeholder="Ask a question about this report..." required>
+                                <button id="qaSubmitBtn" type="submit" class="btn btn-primary bg-primary-clinical border-0 px-4">
+                                    <i class="bi bi-send me-1"></i>Ask
+                                </button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

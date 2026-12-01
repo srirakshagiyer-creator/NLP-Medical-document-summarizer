@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}My Appointments - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <a href="{{ url_for('patient.dashboard') }}" class="btn btn-sm btn-outline-secondary mb-2">
+                <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+            </a>
+            <h1 class="h3 fw-bold mb-1">My Consultations &amp; Upcoming Appointments</h1>
+            <p class="text-muted small mb-0">
+                Patient: {{ patient.full_name }} &middot; Patient Code: <code>{{ patient.patient_code }}</code>
+            </p>
+        </div>
+        <a href="{{ url_for('patient.whatsapp_settings') }}" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-whatsapp me-1"></i>Manage WhatsApp Reminders
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-semibold">
+            <i class="bi bi-calendar-event me-2 text-primary-clinical"></i>Upcoming Appointments ({{ upcoming_appointments | length }})
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Appointment ID</th>
+                        <th>Date &amp; Time</th>
+                        <th>Doctor</th>
+                        <th>Department</th>
+                        <th>Hospital</th>
+                        <th>Reason</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in upcoming_appointments %}
+                        <tr>
+                            <td><code>{{ a.appointment_code or a.id }}</code></td>
+                            <td class="fw-semibold">{{ a.appointment_date.strftime('%Y-%m-%d %H:%M') if a.appointment_date else '-' }}</td>
+                            <td>{{ a.doctor_name }}</td>
+                            <td>{{ a.department }}</td>
+                            <td>{{ a.hospital_name }}</td>
+                            <td>{{ a.reason or '-' }}</td>
+                            <td><span class="badge bg-info text-dark">{{ a.status }}</span></td>
+                            <td>
+                                <a href="{{ url_for('patient.appointment_detail', appointment_id=a.id) }}"
+                                   class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">
+                                No upcoming consultations scheduled.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold">All Appointment History</div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Code</th>
+                        <th>Date &amp; Time</th>
+                        <th>Doctor</th>
+                        <th>Department</th>
+                        <th>Hospital</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in all_appointments %}
+                        <tr>
+                            <td><code>{{ a.appointment_code or a.id }}</code></td>
+                            <td>{{ a.appointment_date.strftime('%Y-%m-%d %H:%M') if a.appointment_date else '-' }}</td>
+                            <td>{{ a.doctor_name }}</td>
+                            <td>{{ a.department }}</td>
+                            <td>{{ a.hospital_name }}</td>
+                            <td>
+                                <span class="badge {% if a.status == 'Cancelled' %}bg-danger{% elif a.status == 'Completed' %}bg-success{% elif a.status == 'Rescheduled' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
+                                    {{ a.status }}
+                                </span>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">No appointment records found.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

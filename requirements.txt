@@ -1,0 +1,10 @@
+Flask==3.1.0
+python-dotenv==1.2.4
+mysql-connector-python==9.2.0
+PyMuPDF==1.25.3
+pytesseract==0.3.13
+Pillow==11.1.0
+chromadb==1.5.9
+requests==2.34.2
+waitress==3.0.2
+pytest==8.3.5

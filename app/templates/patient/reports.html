@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}My Medical Reports - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <a href="{{ url_for('patient.dashboard') }}" class="btn btn-sm btn-outline-secondary mb-2">
+                <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+            </a>
+            <h1 class="h3 fw-bold mb-1">My Medical Report History</h1>
+            <p class="text-muted small mb-0">
+                Patient: {{ patient.full_name }} &middot; Patient Code: <code>{{ patient.patient_code }}</code>
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ url_for('qa.chat') }}" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-chat-dots me-1"></i>Ask AI
+            </a>
+            <a href="{{ url_for('patient.upload_external') }}" class="btn btn-primary bg-primary-clinical border-0 btn-sm">
+                <i class="bi bi-cloud-upload me-1"></i>Upload External Document
+            </a>
+        </div>
+    </div>
+
+    {% if retention_policy_note %}
+        <div class="alert alert-light border small text-muted mb-3">
+            <i class="bi bi-shield-check me-1"></i><strong>Retention Policy:</strong> {{ retention_policy_note }}
+        </div>
+    {% endif %}
+
+    <!-- Source Filter Pills -->
+    <ul class="nav nav-pills mb-3 gap-2">
+        <li class="nav-item">
+            <a class="nav-link {% if source_filter == 'all' %}active bg-primary-clinical{% else %}bg-white border text-dark{% endif %}"
+               href="{{ url_for('patient.reports', source='all') }}">
+                All Reports ({{ total_count | default(reports | length) }})
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if source_filter == 'Hospital' %}active bg-primary-clinical{% else %}bg-white border text-dark{% endif %}"
+               href="{{ url_for('patient.reports', source='Hospital') }}">
+                Hospital Reports ({{ hospital_count | default(0) }})
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if source_filter == 'External' %}active bg-primary-clinical{% else %}bg-white border text-dark{% endif %}"
+               href="{{ url_for('patient.reports', source='External') }}">
+                External Reports ({{ external_count | default(0) }})
+            </a>
+        </li>
+    </ul>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Report ID</th>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Doc Source</th>
+                        <th>Hospital / Origin</th>
+                        <th>Status</th>
+                        <th>Upload Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reports %}
+                        <tr>
+                            <td><code>{{ r.report_code }}</code></td>
+                            <td class="fw-semibold">{{ r.report_title }}</td>
+                            <td>{{ r.report_type }}</td>
+                            <td>
+                                <span class="badge {% if r.document_source == 'External' %}bg-info text-dark{% else %}bg-primary-clinical{% endif %}">
+                                    {{ r.document_source }}
+                                </span>
+                            </td>
+                            <td>{{ r.hospital_name }}</td>
+                            <td>
+                                <span class="badge {% if r.processing_status == 'Completed' %}bg-success{% elif r.processing_status == 'Failed' %}bg-danger{% else %}bg-secondary{% endif %}">
+                                    {{ r.processing_status }}
+                                </span>
+                            </td>
+                            <td>{{ r.upload_date.strftime('%Y-%m-%d %H:%M') if r.upload_date else '-' }}</td>
+                            <td class="text-nowrap">
+                                <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                                {% if r.processing_status == 'Completed' %}
+                                    <a href="{{ url_for('reports.summary', report_id=r.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">Summary</a>
+                                    <a href="{{ url_for('qa.chat', report_id=r.id) }}" class="btn btn-outline-info btn-sm py-0 px-2">Ask AI</a>
+                                {% endif %}
+                                <a href="{{ url_for('reports.download', report_id=r.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Download</a>
+                                {% if r.document_source == 'External' %}
+                                    <form method="post" action="{{ url_for('patient.delete_external_report', report_id=r.id) }}"
+                                          class="d-inline" onsubmit="return confirm('Delete external document {{ r.report_code }}? This action cannot be undone.');">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Delete</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">
+                                No medical reports found for this filter.
+                                <a href="{{ url_for('patient.upload_external') }}">Upload an external medical document</a>.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

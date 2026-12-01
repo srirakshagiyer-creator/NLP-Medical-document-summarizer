@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Medical Report - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-primary-clinical text-white py-3 px-4">
+                    <h1 class="h4 mb-0"><i class="bi bi-cloud-upload me-2"></i>Upload Patient Medical Report</h1>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted small mb-4">
+                        Supported formats: <strong>PDF</strong> and medical images (<strong>PNG, JPG, JPEG, WEBP, TIFF, BMP</strong>).
+                        Maximum file size: <strong>10 MB</strong>.
+                    </p>
+                    <form method="post" action="{{ url_for('reports.upload') }}" enctype="multipart/form-data" novalidate>
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label for="patient_id" class="form-label fw-semibold">Assign to Patient <span class="text-danger">*</span></label>
+                                <select id="patient_id" name="patient_id"
+                                        class="form-select {% if errors.get('patient_id') %}is-invalid{% endif %}" required>
+                                    <option value="">Select a patient...</option>
+                                    {% for p in patients %}
+                                        <option value="{{ p.id }}"
+                                            {% if form_data.get('patient_id')|string == p.id|string %}selected{% endif %}>
+                                            {{ p.full_name }} ({{ p.patient_code }} &middot; {{ p.email }})
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('patient_id') %}
+                                    <div class="invalid-feedback">{{ errors['patient_id'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-8">
+                                <label for="report_title" class="form-label fw-semibold">Report Title <span class="text-danger">*</span></label>
+                                <input type="text" id="report_title" name="report_title"
+                                       class="form-control {% if errors.get('report_title') %}is-invalid{% endif %}"
+                                       value="{{ form_data.get('report_title', '') }}"
+                                       placeholder="e.g., Complete Blood Count (CBC) - Dec 2026" required>
+                                {% if errors.get('report_title') %}
+                                    <div class="invalid-feedback">{{ errors['report_title'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="report_type" class="form-label fw-semibold">Report Type <span class="text-danger">*</span></label>
+                                <select id="report_type" name="report_type"
+                                        class="form-select {% if errors.get('report_type') %}is-invalid{% endif %}" required>
+                                    <option value="">Select type...</option>
+                                    {% for rt in report_types %}
+                                        <option value="{{ rt }}" {% if form_data.get('report_type') == rt %}selected{% endif %}>{{ rt }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('report_type') %}
+                                    <div class="invalid-feedback">{{ errors['report_type'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="document_source" class="form-label fw-semibold">Document Source <span class="text-danger">*</span></label>
+                                <select id="document_source" name="document_source"
+                                        class="form-select {% if errors.get('document_source') %}is-invalid{% endif %}" required>
+                                    {% for ds in document_sources %}
+                                        <option value="{{ ds }}"
+                                            {% if form_data.get('document_source', 'Hospital') == ds %}selected{% endif %}>
+                                            {{ ds }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('document_source') %}
+                                    <div class="invalid-feedback">{{ errors['document_source'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="report_source" class="form-label fw-semibold">Origin / Source Detail <span class="text-danger">*</span></label>
+                                <select id="report_source" name="report_source"
+                                        class="form-select {% if errors.get('report_source') %}is-invalid{% endif %}" required>
+                                    {% for src in report_sources %}
+                                        <option value="{{ src }}"
+                                            {% if form_data.get('report_source', 'Hospital Upload') == src %}selected{% endif %}>
+                                            {{ src }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                {% if errors.get('report_source') %}
+                                    <div class="invalid-feedback">{{ errors['report_source'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="report_file" class="form-label fw-semibold">Medical Document / Image <span class="text-danger">*</span></label>
+                                <input type="file" id="report_file" name="report_file"
+                                       class="form-control {% if errors.get('report_file') %}is-invalid{% endif %}"
+                                       accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp" required>
+                                {% if errors.get('report_file') %}
+                                    <div class="invalid-feedback">{{ errors['report_file'] }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-12">
+                                <label for="notes" class="form-label fw-semibold">Clinical / Administrative Notes</label>
+                                <textarea id="notes" name="notes" rows="3" class="form-control"
+                                          placeholder="Optional notes regarding sample date, physician, or department...">{{ form_data.get('notes', '') }}</textarea>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+                            <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary">Cancel</a>
+                            <button type="submit" class="btn btn-primary bg-primary-clinical border-0 px-4">
+                                <i class="bi bi-upload me-1"></i>Upload &amp; Save Report
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

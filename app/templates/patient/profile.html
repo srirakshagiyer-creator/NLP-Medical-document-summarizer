@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile ({{ patient.patient_code }}) - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="mb-4">
+        <a href="{{ url_for('patient.dashboard') }}" class="btn btn-sm btn-outline-secondary mb-3">
+            <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+        </a>
+        <h1 class="h3 fw-bold">Patient Profile: {{ patient.full_name }}</h1>
+        <p class="text-muted small mb-0">Patient Code: <code>{{ patient.patient_code }}</code></p>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <dl class="row mb-0">
+                <dt class="col-sm-3 text-muted">Patient ID</dt>
+                <dd class="col-sm-9">{{ patient.patient_code }}</dd>
+
+                <dt class="col-sm-3 text-muted">Email</dt>
+                <dd class="col-sm-9">{{ patient.email }}</dd>
+
+                <dt class="col-sm-3 text-muted">Phone</dt>
+                <dd class="col-sm-9">{{ patient.phone or 'Not provided' }}</dd>
+
+                <dt class="col-sm-3 text-muted">Date of Birth</dt>
+                <dd class="col-sm-9">{{ patient.date_of_birth or 'Not provided' }}</dd>
+
+                <dt class="col-sm-3 text-muted">Gender</dt>
+                <dd class="col-sm-9">{{ patient.gender or 'Not provided' }}</dd>
+
+                <dt class="col-sm-3 text-muted">Blood Group</dt>
+                <dd class="col-sm-9">{{ patient.blood_group or 'Not specified' }}</dd>
+
+                <dt class="col-sm-3 text-muted">Address</dt>
+                <dd class="col-sm-9">{{ patient.address or 'Not provided' }}</dd>
+
+                <dt class="col-sm-3 text-muted">Emergency Contact</dt>
+                <dd class="col-sm-9">{{ patient.emergency_contact or 'Not provided' }}</dd>
+
+                <dt class="col-sm-3 text-muted">Primary Hospital</dt>
+                <dd class="col-sm-9">{{ patient.hospital_name or 'Not assigned' }}</dd>
+            </dl>
+        </div>
+    </div>
+</div>
+{% endblock %}

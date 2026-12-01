@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Appointment {{ appointment.appointment_code }} - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="mb-3">
+        <a href="{{ url_for('patient.appointments') }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>Back to My Appointments
+        </a>
+    </div>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-primary-clinical text-white py-3 px-4">
+            <h1 class="h5 mb-0">Appointment Details ({{ appointment.appointment_code }})</h1>
+        </div>
+        <div class="card-body p-4">
+            <dl class="row mb-0">
+                <dt class="col-sm-3 text-muted">Hospital</dt>
+                <dd class="col-sm-9">{{ appointment.hospital_name }}</dd>
+
+                <dt class="col-sm-3 text-muted">Doctor</dt>
+                <dd class="col-sm-9">{{ appointment.doctor_name }}</dd>
+
+                <dt class="col-sm-3 text-muted">Department</dt>
+                <dd class="col-sm-9">{{ appointment.department }}</dd>
+
+                <dt class="col-sm-3 text-muted">Date &amp; Time</dt>
+                <dd class="col-sm-9">{{ appointment.appointment_date.strftime('%Y-%m-%d %H:%M') if appointment.appointment_date else '-' }}</dd>
+
+                <dt class="col-sm-3 text-muted">Status</dt>
+                <dd class="col-sm-9"><span class="badge bg-info text-dark">{{ appointment.status }}</span></dd>
+
+                <dt class="col-sm-3 text-muted">Reason</dt>
+                <dd class="col-sm-9 mb-0">{{ appointment.reason or 'General consultation' }}</dd>
+            </dl>
+        </div>
+    </div>
+</div>
+{% endblock %}

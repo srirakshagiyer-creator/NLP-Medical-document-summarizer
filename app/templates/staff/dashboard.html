@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Hospital Staff Dashboard - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <span class="badge bg-info text-dark mb-2">Hospital Staff Portal</span>
+            <h1 class="h3 fw-bold mb-1">{{ staff_profile.hospital_name }}</h1>
+            <p class="text-muted small mb-0">
+                {{ staff_profile.full_name }} &middot; {{ staff_profile.designation or 'Staff Member' }}
+                ({{ staff_profile.department or 'General' }}) &middot; Employee ID: <code>{{ staff_profile.employee_id }}</code>
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ url_for('reports.upload') }}" class="btn btn-primary bg-primary-clinical border-0 btn-sm">
+                <i class="bi bi-cloud-upload me-1"></i>Upload Medical Report
+            </a>
+            <a href="{{ url_for('staff.patients') }}" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-search me-1"></i>Search Patients
+            </a>
+            <a href="{{ url_for('staff.appointments') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-calendar-event me-1"></i>Appointments &amp; Reminders
+            </a>
+            <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-file-earmark-medical me-1"></i>Manage Reports
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small">Total Registered Patients</div>
+                    <div class="h3 fw-bold text-primary-clinical mb-0">{{ total_patients }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small">Hospital Reports</div>
+                    <div class="h3 fw-bold text-success mb-0">{{ total_reports }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small">Upcoming Appointments</div>
+                    <div class="h3 fw-bold text-info-emphasis mb-0">{{ upcoming_appointments | length }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-semibold"><i class="bi bi-file-earmark-medical me-2 text-primary-clinical"></i>Recently Uploaded Reports</span>
+            <a href="{{ url_for('reports.index') }}" class="btn btn-sm btn-outline-primary">All Reports</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Report ID</th>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Patient</th>
+                        <th>Status</th>
+                        <th>Uploaded</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in recent_reports %}
+                        <tr>
+                            <td><code>{{ r.report_code }}</code></td>
+                            <td class="fw-semibold">{{ r.report_title }}</td>
+                            <td>{{ r.report_type }}</td>
+                            <td>
+                                <a href="{{ url_for('reports.patient_history', patient_id=r.patient_id) }}">
+                                    {{ r.patient_name }} ({{ r.patient_code }})
+                                </a>
+                            </td>
+                            <td><span class="badge bg-secondary">{{ r.processing_status }}</span></td>
+                            <td>{{ r.upload_date.strftime('%Y-%m-%d %H:%M') if r.upload_date else '-' }}</td>
+                            <td>
+                                <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                                <a href="{{ url_for('reports.edit', report_id=r.id) }}" class="btn btn-outline-secondary btn-sm py-0 px-2">Edit</a>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-3">No reports uploaded yet.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-semibold"><i class="bi bi-calendar-event me-2 text-primary-clinical"></i>Upcoming Appointments</span>
+            <a href="{{ url_for('staff.appointments') }}" class="btn btn-sm btn-outline-primary">Manage Appointments</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date &amp; Time</th>
+                        <th>Patient</th>
+                        <th>Doctor</th>
+                        <th>Department</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for appt in upcoming_appointments %}
+                        <tr>
+                            <td>{{ appt.appointment_date.strftime('%Y-%m-%d %H:%M') if appt.appointment_date else '-' }}</td>
+                            <td>{{ appt.patient_name }} (<code>{{ appt.patient_code }}</code>)</td>
+                            <td>{{ appt.doctor_name or '-' }}</td>
+                            <td>{{ appt.department or '-' }}</td>
+                            <td><span class="badge bg-info text-dark">{{ appt.status }}</span></td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">No upcoming appointments scheduled.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

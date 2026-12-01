@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}WhatsApp Assistant Settings - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="mb-3">
+        <a href="{{ url_for('patient.dashboard') }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+        </a>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-primary-clinical text-white py-3 px-4">
+                    <h1 class="h5 mb-0"><i class="bi bi-whatsapp me-2"></i>Link &amp; Verify WhatsApp Number</h1>
+                </div>
+                <div class="card-body p-4">
+                    {% if link %}
+                        <div class="alert {% if link.is_verified %}alert-success{% else %}alert-warning{% endif %} small mb-4">
+                            <strong>Current Status:</strong>
+                            {% if link.is_verified %}
+                                Verified &amp; Active (<code>+{{ link.phone_number }}</code>)
+                            {% else %}
+                                Pending Verification (<code>+{{ link.phone_number }}</code>)
+                            {% endif %}
+                            <div class="mt-1">
+                                Opt-in Consent: <strong>{{ 'Granted' if link.opt_in_consent else 'Not Granted' }}</strong>
+                            </div>
+                        </div>
+                    {% else %}
+                        <p class="text-muted small mb-4">
+                            Link your WhatsApp number to receive hospital report notifications, view summaries,
+                            upload external documents, and ask questions directly on WhatsApp.
+                        </p>
+                    {% endif %}
+
+                    <form method="post" action="{{ url_for('patient.whatsapp_link') }}" class="mb-4">
+                        <div class="mb-3">
+                            <label for="phone_number" class="form-label fw-semibold">WhatsApp Number (with Country Code)</label>
+                            <input type="tel" id="phone_number" name="phone_number" class="form-control"
+                                   value="{{ link.phone_number if link else (patient.phone or '') }}"
+                                   placeholder="e.g., +15550191999" required>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="opt_in_consent" name="opt_in_consent" value="1"
+                                   {% if not link or link.opt_in_consent %}checked{% endif %} required>
+                            <label class="form-check-label small" for="opt_in_consent">
+                                I consent to receive hospital medical report notifications and interact with MediDoc AI via WhatsApp.
+                            </label>
+                        </div>
+                        <button type="submit" class="btn btn-primary bg-primary-clinical border-0">
+                            <i class="bi bi-shield-check me-1"></i>Send Verification Code
+                        </button>
+                    </form>
+
+                    {% if link and not link.is_verified %}
+                        <hr>
+                        <form method="post" action="{{ url_for('patient.whatsapp_verify') }}" class="mb-3">
+                            <label for="otp_code" class="form-label fw-semibold">Enter 6-Digit Verification Code</label>
+                            <div class="input-group">
+                                <input type="text" id="otp_code" name="otp_code" class="form-control"
+                                       placeholder="123456" maxlength="10" required>
+                                <button type="submit" class="btn btn-success">Verify Number</button>
+                            </div>
+                        </form>
+                    {% endif %}
+
+                    {% if link %}
+                        <hr>
+                        <form method="post" action="{{ url_for('patient.whatsapp_unlink') }}"
+                              onsubmit="return confirm('Unlink WhatsApp number and revoke notification consent?');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                Unlink WhatsApp &amp; Revoke Consent
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-semibold">Supported WhatsApp Commands</div>
+                <div class="card-body small">
+                    <ul class="mb-0">
+                        <li class="mb-1"><code>HELP</code> — Show available commands and instructions</li>
+                        <li class="mb-1"><code>MY REPORTS</code> — List your hospital and external reports</li>
+                        <li class="mb-1"><code>SUMMARY</code> or <code>SUMMARY RPT-XXXX</code> — Get a patient-friendly summary</li>
+                        <li class="mb-1"><code>SELECT RPT-XXXX</code> — Switch active report for Q&amp;A</li>
+                        <li class="mb-1"><code>APPOINTMENTS</code> — View upcoming scheduled appointments</li>
+                        <li class="mb-1"><strong>Send PDF / Image</strong> — Upload external medical reports for OCR &amp; summarization</li>
+                        <li><strong>Ask any question</strong> — Query your selected report via RAG</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-semibold">Recent WhatsApp Activity</div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Direction</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Message</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in logs %}
+                                <tr>
+                                    <td><span class="badge {% if log.direction == 'inbound' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ log.direction }}</span></td>
+                                    <td>{{ log.message_type }}</td>
+                                    <td>{{ log.delivery_status }}</td>
+                                    <td class="text-truncate" style="max-width: 240px;">{{ log.message_body }}</td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-3">No WhatsApp messages logged yet.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

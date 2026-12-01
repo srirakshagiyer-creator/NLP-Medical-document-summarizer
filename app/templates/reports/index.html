@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Hospital Medical Reports - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h1 class="h3 fw-bold mb-1">Hospital Medical Reports</h1>
+            <p class="text-muted small mb-0">View, filter, and manage reports uploaded for patients at your hospital.</p>
+        </div>
+        <a href="{{ url_for('reports.upload') }}" class="btn btn-primary bg-primary-clinical border-0">
+            <i class="bi bi-cloud-upload me-1"></i>Upload Medical Report
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" action="{{ url_for('reports.index') }}" class="row g-2 align-items-center">
+                <div class="col-md-9">
+                    <input type="text" name="q" class="form-control" value="{{ query }}"
+                           placeholder="Filter by Report Code, Title, Type, Patient Code, or Patient Name...">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-dark flex-grow-1">Search</button>
+                    {% if query %}
+                        <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary">Reset</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Report ID</th>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Patient</th>
+                        <th>Source</th>
+                        <th>Status</th>
+                        <th>Upload Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reports %}
+                        <tr>
+                            <td><code>{{ r.report_code }}</code></td>
+                            <td class="fw-semibold">{{ r.report_title }}</td>
+                            <td>{{ r.report_type }}</td>
+                            <td>
+                                <a href="{{ url_for('reports.patient_history', patient_id=r.patient_id) }}">
+                                    {{ r.patient_name }} ({{ r.patient_code }})
+                                </a>
+                            </td>
+                            <td>{{ r.report_source }}</td>
+                            <td><span class="badge bg-secondary">{{ r.processing_status }}</span></td>
+                            <td>{{ r.upload_date.strftime('%Y-%m-%d %H:%M') if r.upload_date else '-' }}</td>
+                            <td class="text-nowrap">
+                                <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                                {% if r.processing_status == 'Completed' %}
+                                    <a href="{{ url_for('reports.summary', report_id=r.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">Summary</a>
+                                {% endif %}
+                                <a href="{{ url_for('reports.edit', report_id=r.id) }}" class="btn btn-outline-secondary btn-sm py-0 px-2">Edit</a>
+                                <a href="{{ url_for('reports.download', report_id=r.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Download</a>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">No medical reports found.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

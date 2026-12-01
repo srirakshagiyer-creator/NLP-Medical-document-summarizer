@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Dashboard - MediDoc AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <!-- Header -->
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4 gap-3">
+        <div>
+            <span class="badge bg-primary-clinical mb-2">Patient Portal</span>
+            <h1 class="h3 fw-bold mb-1">Welcome, {{ patient.full_name }}</h1>
+            <p class="text-muted small mb-0">
+                Patient Code: <code>{{ patient.patient_code }}</code> &middot;
+                Primary Hospital: <strong>{{ patient.hospital_name or 'Not assigned' }}</strong>
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ url_for('qa.chat') }}" class="btn btn-primary bg-primary-clinical border-0">
+                <i class="bi bi-chat-dots me-1"></i>Ask AI About Reports
+            </a>
+            <a href="{{ url_for('patient.upload_external') }}" class="btn btn-outline-primary">
+                <i class="bi bi-cloud-upload me-1"></i>Upload External Document
+            </a>
+            <a href="{{ url_for('patient.reports') }}" class="btn btn-outline-dark">
+                <i class="bi bi-file-earmark-medical me-1"></i>All Reports ({{ total_reports | default(0) }})
+            </a>
+            <a href="{{ url_for('patient.whatsapp_settings') }}" class="btn btn-outline-success">
+                <i class="bi bi-whatsapp me-1"></i>WhatsApp
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary Metric Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Total Reports</div>
+                    <div class="h3 fw-bold text-primary-clinical mb-0">{{ total_reports }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Hospital Reports</div>
+                    <div class="h3 fw-bold text-success mb-0">{{ hospital_reports | length }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">External Reports</div>
+                    <div class="h3 fw-bold text-info-emphasis mb-0">{{ external_reports | length }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Upcoming Appointments</div>
+                    <div class="h3 fw-bold mb-0">{{ appointments | length }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Patient Profile & Upcoming Appointments -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold"><i class="bi bi-person-lines-fill me-2 text-primary-clinical"></i>Patient Profile</span>
+                    <a href="{{ url_for('patient.profile', patient_id=patient.id) }}" class="btn btn-sm btn-outline-primary py-0 px-2">Full Profile</a>
+                </div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-4 text-muted">Full Name</dt>
+                        <dd class="col-sm-8">{{ patient.full_name }}</dd>
+
+                        <dt class="col-sm-4 text-muted">Email</dt>
+                        <dd class="col-sm-8">{{ patient.email }}</dd>
+
+                        <dt class="col-sm-4 text-muted">Phone</dt>
+                        <dd class="col-sm-8">{{ patient.phone or 'Not provided' }}</dd>
+
+                        <dt class="col-sm-4 text-muted">DOB / Gender</dt>
+                        <dd class="col-sm-8">{{ patient.date_of_birth or '-' }} &middot; {{ patient.gender or '-' }}</dd>
+
+                        <dt class="col-sm-4 text-muted">Blood Group</dt>
+                        <dd class="col-sm-8">{{ patient.blood_group or 'Not specified' }}</dd>
+
+                        <dt class="col-sm-4 text-muted">Emergency Contact</dt>
+                        <dd class="col-sm-8 mb-0">{{ patient.emergency_contact or 'Not provided' }}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold"><i class="bi bi-calendar-event me-2 text-primary-clinical"></i>Upcoming Appointments</span>
+                    <a href="{{ url_for('patient.appointments') }}" class="btn btn-sm btn-outline-primary py-0 px-2">View All</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date &amp; Time</th>
+                                <th>Doctor</th>
+                                <th>Department</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for appt in appointments %}
+                                <tr>
+                                    <td>{{ appt.appointment_date.strftime('%Y-%m-%d %H:%M') if appt.appointment_date else '-' }}</td>
+                                    <td>{{ appt.doctor_name or '-' }}</td>
+                                    <td>{{ appt.department or '-' }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ appt.status }}</span></td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-4">
+                                        <i class="bi bi-calendar2-x d-block fs-4 mb-1"></i>
+                                        No upcoming appointments scheduled.
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recently Processed Documents -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-semibold"><i class="bi bi-stars me-2 text-success"></i>Recently Processed Documents</span>
+            <a href="{{ url_for('qa.chat') }}" class="btn btn-sm btn-outline-success py-0 px-2">Ask AI</a>
+        </div>
+        <div class="card-body">
+            {% if recent_processed %}
+                <div class="row g-3">
+                    {% for r in recent_processed %}
+                        <div class="col-md-6 col-lg-4">
+                            <div class="border rounded p-3 h-100 bg-light d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <span class="badge {% if r.document_source == 'External' %}bg-info text-dark{% else %}bg-primary-clinical{% endif %}">
+                                            {{ r.document_source }}
+                                        </span>
+                                        <code class="small">{{ r.report_code }}</code>
+                                    </div>
+                                    <h3 class="h6 fw-bold mb-1">{{ r.report_title }}</h3>
+                                    <p class="small text-muted mb-2">{{ r.report_type }} &middot; {{ r.hospital_name }}</p>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1 pt-2 border-top">
+                                    <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a>
+                                    <a href="{{ url_for('reports.summary', report_id=r.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">Summary</a>
+                                    <a href="{{ url_for('qa.chat', report_id=r.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Ask AI</a>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center text-muted py-3 small">
+                    No processed documents yet. <a href="{{ url_for('patient.upload_external') }}">Upload an external medical document</a> to generate summaries and ask questions.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Tabbed Medical Report History: All / Hospital Reports / External Reports -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                <ul class="nav nav-tabs card-header-tabs" id="patientReportsTab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tab-all" data-bs-toggle="tab" data-bs-target="#pane-all" type="button" role="tab">
+                            Medical Report History ({{ total_reports }})
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-hospital" data-bs-toggle="tab" data-bs-target="#pane-hospital" type="button" role="tab">
+                            Hospital Reports ({{ hospital_reports | length }})
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-external" data-bs-toggle="tab" data-bs-target="#pane-external" type="button" role="tab">
+                            External Reports ({{ external_reports | length }})
+                        </button>
+                    </li>
+                </ul>
+                <a href="{{ url_for('patient.reports') }}" class="btn btn-sm btn-outline-primary">Full History View</a>
+            </div>
+        </div>
+
+        <div class="tab-content">
+            <!-- All Report History -->
+            <div class="tab-pane fade show active" id="pane-all" role="tabpanel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Report ID</th>
+                                <th>Title</th>
+                                <th>Type</th>
+                                <th>Source</th>
+                                <th>Status</th>
+                                <th>Upload Date</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in reports %}
+                                <tr>
+                                    <td><code>{{ r.report_code }}</code></td>
+                                    <td class="fw-semibold">{{ r.report_title }}</td>
+                                    <td>{{ r.report_type }}</td>
+                                    <td>
+                                        <span class="badge {% if r.document_source == 'External' %}bg-info text-dark{% else %}bg-primary-clinical{% endif %}">
+                                            {{ r.document_source }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge {% if r.processing_status == 'Completed' %}bg-success{% elif r.processing_status == 'Failed' %}bg-danger{% else %}bg-secondary{% endif %}">
+                                            {{ r.processing_status }}
+                                        </span>
+                                    </td>
+                                    <td>{{ r.upload_date.strftime('%Y-%m-%d %H:%M') if r.upload_date else '-' }}</td>
+                                    <td class="text-nowrap">
+                                        <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a>
+                                        {% if r.processing_status == 'Completed' %}
+                                            <a href="{{ url_for('reports.summary', report_id=r.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">Summary</a>
+                                            <a href="{{ url_for('qa.chat', report_id=r.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Chat</a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted py-4">No medical reports available yet.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Hospital Reports -->
+            <div class="tab-pane fade" id="pane-hospital" role="tabpanel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Report ID</th>
+                                <th>Title</th>
+                                <th>Type</th>
+                                <th>Hospital</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in hospital_reports %}
+                                <tr>
+                                    <td><code>{{ r.report_code }}</code></td>
+                                    <td class="fw-semibold">{{ r.report_title }}</td>
+                                    <td>{{ r.report_type }}</td>
+                                    <td>{{ r.hospital_name }}</td>
+                                    <td><span class="badge bg-secondary">{{ r.processing_status }}</span></td>
+                                    <td class="text-nowrap">
+                                        <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a>
+                                        {% if r.processing_status == 'Completed' %}
+                                            <a href="{{ url_for('reports.summary', report_id=r.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">Summary</a>
+                                            <a href="{{ url_for('qa.chat', report_id=r.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Chat</a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-4">No hospital reports assigned to your account yet.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- External Reports -->
+            <div class="tab-pane fade" id="pane-external" role="tabpanel">
+                <div class="p-3 bg-light border-bottom small text-muted">
+                    <i class="bi bi-info-circle me-1"></i>{{ retention_policy_note }}
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Report ID</th>
+                                <th>Title</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in external_reports %}
+                                <tr>
+                                    <td><code>{{ r.report_code }}</code></td>
+                                    <td class="fw-semibold">{{ r.report_title }}</td>
+                                    <td>{{ r.report_type }}</td>
+                                    <td><span class="badge bg-secondary">{{ r.processing_status }}</span></td>
+                                    <td class="text-nowrap">
+                                        <a href="{{ url_for('reports.detail', report_id=r.id) }}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a>
+                                        {% if r.processing_status == 'Completed' %}
+                                            <a href="{{ url_for('reports.summary', report_id=r.id) }}" class="btn btn-outline-success btn-sm py-0 px-2">Summary</a>
+                                            <a href="{{ url_for('qa.chat', report_id=r.id) }}" class="btn btn-outline-dark btn-sm py-0 px-2">Chat</a>
+                                        {% endif %}
+                                        <form method="post" action="{{ url_for('patient.delete_external_report', report_id=r.id) }}"
+                                              class="d-inline" onsubmit="return confirm('Delete external document {{ r.report_code }}?');">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Delete</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">
+                                        No external documents uploaded yet. <a href="{{ url_for('patient.upload_external') }}">Upload one now</a>.
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
